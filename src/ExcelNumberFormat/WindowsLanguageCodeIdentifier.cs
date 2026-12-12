@@ -22,6 +22,11 @@ namespace ExcelNumberFormat
         public bool IsLongSystemTime => LocaleId == 0xF400;
 
         /// <summary>
+        /// The third byte of the locale id is a Windows calendar id, and 6 is CAL_HIJRI.
+        /// </summary>
+        public bool IsHijri => ((LocaleId >> 16) & 0xFF) == 6;
+
+        /// <summary>
         /// The code names a language: a locale id or a language tag.
         /// </summary>
         public bool HasLocale => LocaleId != 0 || LocaleName != null;
@@ -32,6 +37,11 @@ namespace ExcelNumberFormat
         public List<string> TimeTokens { get; set; }
 
         private static readonly object NoCulture = new object();
+
+        /// <summary>
+        /// The month and era names of the Hijri calendar of <see cref="Culture"/>, kept by the formatter. Null until the formatter looks them up.
+        /// </summary>
+        internal object HijriNames { get; set; }
 
         private object culture;
 

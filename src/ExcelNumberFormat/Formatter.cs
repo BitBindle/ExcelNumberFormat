@@ -36,7 +36,7 @@ namespace ExcelNumberFormat
                     var dateValue = dateDigits > 0 || ShowsTime(node) ? RoundSubSeconds(value, dateDigits) : value;
                     if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
                     {
-                        return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, culture, node.Lcid, localeCultureResolver);
+                        return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, culture, node.Lcid, node.IsHijri, localeCultureResolver);
                     }
                     else
                     {
@@ -518,7 +518,7 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
-        private static string FormatDate(ExcelDateTime date, List<string> tokens, CultureInfo culture, WindowsLanguageCodeIdentifier lcid, LocaleCultureResolver localeCultureResolver)
+        private static string FormatDate(ExcelDateTime date, List<string> tokens, CultureInfo culture, WindowsLanguageCodeIdentifier lcid, bool isHijri, LocaleCultureResolver localeCultureResolver)
         {
             if (lcid != null && lcid.IsLongSystemDate)
             {
@@ -527,12 +527,29 @@ namespace ExcelNumberFormat
 
             var containsAmPm = ContainsAmPm(tokens);
 
-            // Only the Japanese locale prints the era name and counts years from the start of the era
-            var japaneseEra = lcid != null && lcid.LocaleId == JapaneseLcid ? JapaneseEra.Find(date.AdjustedDateTime) : null;
-
             // The locale code selects the language of the month names, day names and AM/PM designators.
             // The separators, and the names for an unknown locale code, come from the culture of the call.
             var names = lcid?.ResolveCulture(localeCultureResolver, culture) ?? culture;
+
+            var year = date.Year;
+            var month = date.Month;
+            var day = date.Day;
+            if (isHijri && TryGetHijriDate(date, out var hijriYear, out var hijriMonth, out var hijriDay))
+            {
+                year = hijriYear;
+                month = hijriMonth;
+                day = hijriDay;
+            }
+            else
+            {
+                isHijri = false;
+            }
+
+            // Only month names and eras need the names of the Hijri calendar, so find them only for these codes
+            DateTimeFormatInfo hijriNames = null;
+
+            // Only the Japanese locale prints the era name and counts years from the start of the era
+            var japaneseEra = !isHijri && lcid != null && lcid.LocaleId == JapaneseLcid ? JapaneseEra.Find(date.AdjustedDateTime) : null;
 
             var result = new StringBuilder();
             for (var i = 0; i < tokens.Count; i++)
@@ -548,11 +565,7 @@ namespace ExcelNumberFormat
                     if (digits == 3)
                         digits = 4;
 
-                    var year = date.Year;
-                    if (digits == 2)
-                        year = year % 100;
-
-                    result.Append(year.ToString("D" + digits));
+                    result.Append((digits == 2 ? year % 100 : year).ToString("D" + digits));
                 }
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
@@ -566,21 +579,22 @@ namespace ExcelNumberFormat
                     else
                     {
                         var digits = token.Length;
+                        var monthNames = digits >= 3 && digits <= 5 && isHijri ? hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver) : names.DateTimeFormat;
                         if (digits == 3)
                         {
-                            result.Append(names.DateTimeFormat.AbbreviatedMonthNames[date.Month - 1]);
+                            result.Append(monthNames.AbbreviatedMonthNames[month - 1]);
                         }
                         else if (digits == 4)
                         {
-                            result.Append(names.DateTimeFormat.MonthNames[date.Month - 1]);
+                            result.Append(monthNames.MonthNames[month - 1]);
                         }
                         else if (digits == 5)
                         {
-                            result.Append(names.DateTimeFormat.MonthNames[date.Month - 1][0]);
+                            result.Append(monthNames.MonthNames[month - 1][0]);
                         }
                         else
                         {
-                            result.Append(date.Month.ToString("D" + digits));
+                            result.Append(month.ToString("D" + digits));
                         }
                     }
                 }
@@ -599,7 +613,7 @@ namespace ExcelNumberFormat
                     }
                     else
                     {
-                        result.Append(date.Day.ToString("D" + digits));
+                        result.Append(day.ToString("D" + digits));
                     }
                 }
                 else if (token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
@@ -625,7 +639,7 @@ namespace ExcelNumberFormat
                     if (japaneseEra != null)
                         result.Append((date.Year - japaneseEra.StartYear + 1).ToString("D" + (Token.IsExponent(token) ? 1 : Math.Min(token.Length, 2))));
                     else
-                        result.Append(date.Year.ToString("D4"));
+                        result.Append(year.ToString("D4"));
 
                     // "e-" and "e+" are exponents in a number, but an era year and a literal in a date
                     if (Token.IsExponent(token))
@@ -633,15 +647,16 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("g", StringComparison.OrdinalIgnoreCase))
                 {
-                    var era = culture.DateTimeFormat.Calendar.GetEra(date.AdjustedDateTime);
+                    var eraNames = isHijri ? hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver) : culture.DateTimeFormat;
+                    var era = eraNames.Calendar.GetEra(date.AdjustedDateTime);
                     var digits = token.Length;
                     if (digits < 3)
                     {
-                        result.Append(culture.DateTimeFormat.GetAbbreviatedEraName(era));
+                        result.Append(eraNames.GetAbbreviatedEraName(era));
                     }
                     else
                     {
-                        result.Append(culture.DateTimeFormat.GetEraName(era));
+                        result.Append(eraNames.GetEraName(era));
                     }
                 }
                 else if (string.Compare(token, "am/pm", StringComparison.OrdinalIgnoreCase) == 0)
@@ -699,6 +714,123 @@ namespace ExcelNumberFormat
         {
             var designator = hour < 12 ? format.DateTimeFormat.AMDesignator : format.DateTimeFormat.PMDesignator;
             return string.IsNullOrEmpty(designator) ? (hour < 12 ? "AM" : "PM") : designator;
+        }
+
+        private const int ArabicLcid = 0x401;
+
+        private static readonly long HijriEpochDay = new DateTime(622, 7, 18).Ticks / TimeSpan.TicksPerDay;
+
+        private static readonly object NoHijriNames = new object();
+
+        private static object arabicHijriNames;
+
+        /// <summary>
+        /// The date in the tabular Hijri calendar of Windows (CAL_HIJRI), which HijriCalendar of .NET also gives with no adjustment.
+        /// The arithmetic works on each target: netstandard1.0 has no HijriCalendar. False for a date before the start of the calendar.
+        /// </summary>
+        private static bool TryGetHijriDate(ExcelDateTime date, out int year, out int month, out int day)
+        {
+            // Excel counts 0/1/1900 and 29/2/1900, which the Gregorian calendar does not have.
+            // In the Hijri calendar, each of the two days has the date of the next day.
+            var days = date.AdjustedDateTime.AddDays(Math.Max(date.AdjustDaysPost, 0)).Ticks / TimeSpan.TicksPerDay - HijriEpochDay;
+            if (days < 0)
+            {
+                year = month = day = 0;
+                return false;
+            }
+
+            // Each 30 years have 10631 days. The years 2, 5, 7, 10, 13, 16, 18, 21, 24, 26 and 29 of each 30 have 355 days.
+            year = (int)((30 * days + 10646) / 10631);
+            month = (int)((11 * (days - GetHijriDaysBefore(year, 1)) + 330) / 325);
+            day = (int)(days - GetHijriDaysBefore(year, month)) + 1;
+            return true;
+        }
+
+        private static long GetHijriDaysBefore(int year, int month)
+        {
+            // The months have 30 and 29 days in turn, and the last month of a long year has 30
+            return 29L * (month - 1) + (6 * month - 1) / 11 + (year - 1) * 354L + (3 + 11L * year) / 30;
+        }
+
+        /// <summary>
+        /// The month and era names of the Hijri calendar of the language. If the language has no Hijri calendar,
+        /// the Arabic names, from the resolver of the call or else from ar-SA.
+        /// </summary>
+        private static DateTimeFormatInfo GetHijriNames(CultureInfo names, WindowsLanguageCodeIdentifier lcid, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
+        {
+            var result = TryGetHijriNames(names, lcid);
+            if (result != null)
+                return result;
+
+            if (localeCultureResolver != null)
+            {
+                result = TryGetHijriNames(localeCultureResolver(ArabicLcid, null, culture));
+                if (result != null)
+                    return result;
+            }
+
+            // A race only looks up the same names twice
+            var arabic = arabicHijriNames;
+            if (arabic == null)
+            {
+                arabic = (object)TryGetHijriNames(TryGetCulture("ar-SA")) ?? NoHijriNames;
+                arabicHijriNames = arabic;
+            }
+
+            // Without data for the Arabic culture, for example in the invariant globalization mode, the names of the language stay
+            return arabic as DateTimeFormatInfo ?? names.DateTimeFormat;
+        }
+
+        private static DateTimeFormatInfo TryGetHijriNames(CultureInfo names, WindowsLanguageCodeIdentifier lcid)
+        {
+            // The culture of the locale code belongs to the section, so look up its names only once.
+            // A culture of the caller can change, so look up its names on each call.
+            if (lcid == null || names != lcid.Culture)
+                return TryGetHijriNames(names);
+
+            var result = lcid.HijriNames;
+            if (result == null)
+            {
+                result = (object)TryGetHijriNames(names) ?? NoHijriNames;
+                lcid.HijriNames = result;
+            }
+
+            return result as DateTimeFormatInfo;
+        }
+
+        private static DateTimeFormatInfo TryGetHijriNames(CultureInfo culture)
+        {
+            if (culture == null)
+                return null;
+
+            // netstandard1.0 has no HijriCalendar type, so compare the name of the type
+            if (culture.DateTimeFormat.Calendar.GetType().Name == "HijriCalendar")
+                return culture.DateTimeFormat;
+
+            foreach (var calendar in culture.OptionalCalendars)
+            {
+                if (calendar.GetType().Name == "HijriCalendar")
+                {
+                    var format = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
+                    format.Calendar = calendar;
+                    return DateTimeFormatInfo.ReadOnly(format);
+                }
+            }
+
+            return null;
+        }
+
+        private static CultureInfo TryGetCulture(string name)
+        {
+            try
+            {
+                return new CultureInfo(name);
+            }
+            catch (ArgumentException)
+            {
+                // The runtime has no data for the culture
+                return null;
+            }
         }
 
         /// <summary>

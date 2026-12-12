@@ -26,5 +26,10 @@ namespace ExcelNumberFormat
         public List<string> GeneralTextDateDurationParts { get; set; }
 
         public WindowsLanguageCodeIdentifier Lcid { get; set; }
+
+        /// <summary>
+        /// The section formats dates with the Hijri calendar: the code B2, or a locale code with the calendar value 6 and no B1.
+        /// </summary>
+        public bool IsHijri { get; set; }
     }
 }

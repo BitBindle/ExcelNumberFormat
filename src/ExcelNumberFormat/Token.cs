@@ -70,6 +70,12 @@ namespace ExcelNumberFormat
             return string.Compare(token, "general", StringComparison.OrdinalIgnoreCase) == 0;
         }
 
+        public static bool IsCalendar(string token)
+        {
+            return string.Compare(token, "b1", StringComparison.OrdinalIgnoreCase) == 0 ||
+                string.Compare(token, "b2", StringComparison.OrdinalIgnoreCase) == 0;
+        }
+
         public static bool IsDatePart(string token)
         {
             return

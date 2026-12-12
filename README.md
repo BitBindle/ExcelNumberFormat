@@ -37,6 +37,8 @@ Console.WriteLine(format.Format(44995, CultureInfo.InvariantCulture, false, (loc
 NumberFormat.DefaultLocaleCultureResolver = (localeId, localeName, culture) => localeId == 0x407 ? myGermanCulture : culture;
 ```
 
+A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. The month and era names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag, and then looks up ar-SA. With invariant globalization, no culture has a Hijri calendar, so the section shows the Hijri day, month and year with the names of the language.
+
 ## Features
 
 - Parses and formats most custom number formats as expected: decimal, percent, thousands, exponential, fraction, currency, date/time, duration, text.
