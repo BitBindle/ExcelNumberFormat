@@ -59,6 +59,7 @@ namespace ExcelNumberFormat
             Condition condition = null;
             NumberFormatColor color = null;
             WindowsLanguageCodeIdentifier localeIdentifier = null;
+            string calendar = null;
             string token;
             List<string> tokens = new List<string>();
 
@@ -73,7 +74,12 @@ namespace ExcelNumberFormat
 
                 hasPlaceholders |= Token.IsPlaceholder(token);
 
-                if (Token.IsDatePart(token))
+                if (Token.IsCalendar(token))
+                {
+                    // Does not add to tokens. B1 is the Gregorian calendar and B2 the Hijri calendar.
+                    calendar = token;
+                }
+                else if (Token.IsDatePart(token))
                 {
                     hasDateParts |= true;
                     hasDurationParts |= Token.IsDurationPart(token);
@@ -116,6 +122,10 @@ namespace ExcelNumberFormat
             }
 
             if (invalidCondition)
+                syntaxError = true;
+
+            // A calendar code has an effect only on a date, so a section without a date stays not valid
+            if (calendar != null && !hasDateParts)
                 syntaxError = true;
 
             if (syntaxError)
@@ -196,7 +206,8 @@ namespace ExcelNumberFormat
                 Exponential = exponential,
                 Number = number,
                 GeneralTextDateDurationParts = generalTextDateDuration,
-                Lcid = localeIdentifier
+                Lcid = localeIdentifier,
+                IsHijri = calendar != null ? calendar[1] == '2' : localeIdentifier != null && localeIdentifier.IsHijri
             };
         }
 
@@ -291,6 +302,10 @@ namespace ExcelNumberFormat
                 reader.ReadString("e+", true) ||
                 reader.ReadString("e-", true) ||
                 reader.ReadString("General", true) ||
+
+                // Calendar
+                reader.ReadString("b1", true) ||
+                reader.ReadString("b2", true) ||
 
                 // Date
                 reader.ReadString("am/pm", true) ||
