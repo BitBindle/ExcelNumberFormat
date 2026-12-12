@@ -65,5 +65,19 @@ namespace ExcelNumberFormat.Tests
             Test((double)int.MaxValue + 1, "# ?/?", ((long)int.MaxValue + 1) + "    ");
             Test(3e9, "# ?/?", "3000000000    ");
         }
+
+        [Test]
+        public void TestFractionNumeratorAboveInt32()
+        {
+            // A fraction without an integer part shows the whole number in its numerator, also above 2147483647.
+            // SheetJS SSF 0.11.2 gives the texts of ?/? and ??/??. LibreOffice 26.2 gives the text of ?/4.
+            // No reference reads ?/8 with this value: the numerator is the value times 8.
+            Test(123456789012, "?/?", "123456789012/1");
+            Test(123456789012, "??/??", "123456789012/1 ");
+            Test(-123456789012, "?/?", "-123456789012/1");
+            Test(123456789012.5, "?/?", "246913578025/2");
+            Test(123456789012, "?/8", "987654312096/8");
+            Test(3000000000.25, "?/4", "12000000001/4");
+        }
     }
 }

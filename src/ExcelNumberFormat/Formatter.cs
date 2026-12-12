@@ -1022,9 +1022,10 @@ namespace ExcelNumberFormat
             if (double.IsNaN(value) || double.IsInfinity(value))
                 return value.ToString(culture);
 
-            // A double, the whole part can be larger than an int
+            // Doubles, because the whole part and a numerator without a whole part can be larger than an int
             double integral = 0;
-            int numerator, denominator;
+            double numerator;
+            int denominator;
 
             bool sign = value < 0;
             value = Math.Abs(value);
@@ -1048,7 +1049,7 @@ namespace ExcelNumberFormat
                     rr -= carry * denominator;
                 }
 
-                numerator = (int)rr;
+                numerator = rr;
             }
             else
             {
@@ -1057,7 +1058,7 @@ namespace ExcelNumberFormat
 
                 if (format.Fraction.IntegerPart != null && numerator >= denominator)
                 {
-                    integral += numerator / denominator;
+                    integral += Math.Floor(numerator / denominator);
                     numerator = 0;
                     denominator = 1;
                 }
@@ -1108,7 +1109,7 @@ namespace ExcelNumberFormat
         }
 
         // Adapted from ssf.js 'frac()' helper
-        static void GetFraction(double x, int D, out int nom, out int den)
+        static void GetFraction(double x, int D, out double nom, out int den)
         {
             var sgn = x < 0 ? -1 : 1;
             var B = x * sgn;
@@ -1130,7 +1131,7 @@ namespace ExcelNumberFormat
                 Q_2 = Q_1; Q_1 = Q;
             }
             if (Q > D) { if (Q_1 > D) { Q = Q_2; P = P_2; } else { Q = Q_1; P = P_1; } }
-            nom = (int)(sgn * P);
+            nom = sgn * P;
             den = (int)Q;
         }
 
