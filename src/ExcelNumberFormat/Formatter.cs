@@ -32,6 +32,9 @@ namespace ExcelNumberFormat
                     return FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture);
 
                 case SectionType.Date:
+                    if (node.Lcid != null && node.Lcid.IsLongSystemTime)
+                        return FormatLongSystemTime(value, culture, isDate1904);
+
                     var dateDigits = GetFractionDigits(node.GeneralTextDateDurationParts);
                     var dateValue = dateDigits > 0 || ShowsTime(node) ? RoundSubSeconds(value, dateDigits) : value;
                     if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
@@ -44,16 +47,19 @@ namespace ExcelNumberFormat
                     }
 
                 case SectionType.Duration:
+                    if (node.Lcid != null && node.Lcid.IsLongSystemTime)
+                        return FormatLongSystemTime(value is TimeSpan elapsed ? (object)elapsed.TotalDays : value, culture, isDate1904);
+
                     var durationDigits = GetFractionDigits(node.GeneralTextDateDurationParts);
                     var durationValue = RoundSubSeconds(value, durationDigits);
                     if (durationValue is TimeSpan ts)
                     {
-                        return FormatTimeSpan(ts, node.GeneralTextDateDurationParts, culture, node.Lcid);
+                        return FormatTimeSpan(ts, node.GeneralTextDateDurationParts, culture);
                     }
                     else
                     {
                         var d = Convert.ToDouble(durationValue);
-                        return FormatTimeSpan(RoundedDaysToTimeSpan(d, durationDigits), node.GeneralTextDateDurationParts, culture, node.Lcid);
+                        return FormatTimeSpan(RoundedDaysToTimeSpan(d, durationDigits), node.GeneralTextDateDurationParts, culture);
                     }
 
                 case SectionType.General:
@@ -71,6 +77,20 @@ namespace ExcelNumberFormat
                 default:
                     throw new InvalidOperationException("Unknown number format section");
             }
+        }
+
+        /// <summary>
+        /// Formats a value for [$-F400], the long time of the system. Excel shows the time of day with the long time
+        /// format of the system. The other codes of the section have no effect, as for [$-F800]. Excel was not available
+        /// to check this for codes other than h:mm:ss AM/PM. The culture of the call gives the pattern.
+        /// </summary>
+        static string FormatLongSystemTime(object value, CultureInfo culture, bool isDate1904)
+        {
+            // The pattern shows whole seconds, so round as h:mm:ss does
+            if (ExcelDateTime.TryConvert(RoundSubSeconds(value, 0), isDate1904, culture, out var excelDateTime))
+                return excelDateTime.ToString(culture.DateTimeFormat.LongTimePattern, culture);
+
+            throw new FormatException("Unexpected date value");
         }
 
         /// <summary>
@@ -458,13 +478,8 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
-        private static string FormatTimeSpan(TimeSpan timeSpan, List<string> tokens, CultureInfo culture, WindowsLanguageCodeIdentifier lcid)
+        private static string FormatTimeSpan(TimeSpan timeSpan, List<string> tokens, CultureInfo culture)
         {
-            if (lcid != null && lcid.IsLongSystemTime && lcid.TimeTokens?.Count > 0)
-            {
-                tokens = lcid.TimeTokens;
-            }
-
             // NOTE/TODO: assumes there is exactly one [hh], [mm] or [ss] using the integer part of TimeSpan.TotalXXX when formatting.
             // The timeSpan input is then truncated to the remainder fraction, which is used to format mm and/or ss.
             var result = new StringBuilder();

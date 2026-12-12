@@ -73,7 +73,7 @@ The reviewer gives **BLOCK** for one of these reasons:
 
 - The reference is Excel. A test states the Excel result that the code must give.
 - Give the source of an expected value in a comment. For example, the Excel version or the test file of another project.
-- Format with the culture that the caller gives. Do not add a new read of `CultureInfo.CurrentCulture`. The only read is in `Parser.cs`, for the default time pattern.
+- Format with the culture that the caller gives. Do not read `CultureInfo.CurrentCulture`.
 - Do not throw an exception for an invalid format string. Set `NumberFormat.IsValid` to false.
 
 ### Tests
