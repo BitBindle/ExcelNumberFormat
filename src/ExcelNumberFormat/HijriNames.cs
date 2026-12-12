@@ -31,6 +31,9 @@ namespace ExcelNumberFormat
             "بعد الهجرة",
             "هـ");
 
+        // The Hijri calendar has one era, HijriCalendar.HijriEra. netstandard1.0 has no HijriCalendar type.
+        private const int HijriEra = 1;
+
         private readonly string[] monthNames;
         private readonly string eraName;
         private readonly string abbreviatedEraName;
@@ -64,14 +67,13 @@ namespace ExcelNumberFormat
         /// <summary>The era name, printed by "ggg".</summary>
         public string GetEraName()
         {
-            // The Hijri calendar has one era
-            return format != null ? format.GetEraName(format.Calendar.Eras[0]) : eraName;
+            return format != null ? format.GetEraName(HijriEra) : eraName;
         }
 
         /// <summary>The short era name, printed by "g" and "gg".</summary>
         public string GetAbbreviatedEraName()
         {
-            return format != null ? format.GetAbbreviatedEraName(format.Calendar.Eras[0]) : abbreviatedEraName;
+            return format != null ? format.GetAbbreviatedEraName(HijriEra) : abbreviatedEraName;
         }
 
         /// <summary>

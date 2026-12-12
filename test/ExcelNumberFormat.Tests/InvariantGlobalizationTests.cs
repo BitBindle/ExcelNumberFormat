@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -61,7 +61,7 @@ namespace ExcelNumberFormat.Tests
                 var output = process.StandardOutput.ReadToEnd();
                 process.WaitForExit();
                 Assert.AreEqual(0, process.ExitCode, output);
-                return output.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                return output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
             }
         }
     }
