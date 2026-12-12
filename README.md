@@ -37,7 +37,7 @@ Console.WriteLine(format.Format(44995, CultureInfo.InvariantCulture, false, (loc
 NumberFormat.DefaultLocaleCultureResolver = (localeId, localeName, culture) => localeId == 0x407 ? myGermanCulture : culture;
 ```
 
-A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. The month and era names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So the names do not depend on the culture data of the runtime, also with invariant globalization.
+A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. The month and era names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So a language without a Hijri calendar shows the same names on each runtime, also with invariant globalization.
 
 ## Features
 
