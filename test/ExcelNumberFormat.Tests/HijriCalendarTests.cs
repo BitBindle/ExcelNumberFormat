@@ -134,6 +134,25 @@ namespace ExcelNumberFormat.Tests
             ids.Clear();
             Assert.AreEqual("M4", new NumberFormat("[$-401]B2mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
             CollectionAssert.AreEqual(new[] { 0x401 }, ids);
+
+            // The abbreviated month and era names also come from the Hijri calendar of the resolved culture
+            arabic.DateTimeFormat.AbbreviatedMonthNames = new[] { "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "" };
+            Assert.AreEqual("A4", new NumberFormat("[$-409]B2mmm").Format(Date, new CultureInfo("en-US"), false, resolver));
+            Assert.AreEqual(arabic.DateTimeFormat.GetAbbreviatedEraName(1), new NumberFormat("[$-409]B2g").Format(Date, new CultureInfo("en-US"), false, resolver));
+        }
+
+        [TestMethod]
+        public void TestBuiltInNamesWhenTheResolverGivesNoHijriCalendar()
+        {
+            // A resolver that gives no culture with a Hijri calendar for 0x401 leads to the built-in Arabic names
+            var en = new CultureInfo("en-US");
+            LocaleCultureResolver gregorian = (id, name, culture) => id == 0x401 ? en : null;
+            LocaleCultureResolver none = (id, name, culture) => null;
+
+            Assert.AreEqual("ربيع الآخر", new NumberFormat("B2mmmm").Format(Date, en, false, gregorian));
+            Assert.AreEqual("بعد الهجرة", new NumberFormat("B2ggg").Format(Date, en, false, gregorian));
+            Assert.AreEqual("ربيع الآخر", new NumberFormat("B2mmm").Format(Date, en, false, none));
+            Assert.AreEqual("هـ", new NumberFormat("B2g").Format(Date, en, false, none));
         }
 
         [TestMethod]
