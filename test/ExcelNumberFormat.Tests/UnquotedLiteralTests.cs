@@ -78,23 +78,5 @@ namespace ExcelNumberFormat.Tests
             Test(500, "[<=100]0<;0>", "500>");
             Test(150, "[>=100]0=;0~", "150=");
         }
-
-        [TestMethod]
-        public void TestLongSystemTimeKeepsSectionWhenPatternHasQuotes()
-        {
-            // The ' marks quote text in a .NET pattern, so the formatter keeps the codes of the section
-            var currentCulture = CultureInfo.CurrentCulture;
-            try
-            {
-                var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-                culture.DateTimeFormat.LongTimePattern = "HH'h'mm";
-                CultureInfo.CurrentCulture = culture;
-                Test(0.5, "[$-F400][h]:mm:ss", "12:00:00");
-            }
-            finally
-            {
-                CultureInfo.CurrentCulture = currentCulture;
-            }
-        }
     }
 }

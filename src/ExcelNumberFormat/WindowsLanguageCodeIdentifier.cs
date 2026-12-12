@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Globalization;
 
 namespace ExcelNumberFormat
@@ -25,11 +24,6 @@ namespace ExcelNumberFormat
         /// The code names a language: a locale id or a language tag.
         /// </summary>
         public bool HasLocale => LocaleId != 0 || LocaleName != null;
-
-        /// <summary>
-        /// If IsLongSystemTime is true, then contains the tokens for the time formatter.
-        /// </summary>
-        public List<string> TimeTokens { get; set; }
 
         private static readonly object NoCulture = new object();
 

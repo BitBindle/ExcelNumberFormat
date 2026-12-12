@@ -463,34 +463,6 @@ namespace ExcelNumberFormat
             // A code such as [$-de] is a locale id and a tag. The tag gives the culture if the id does not.
             lcid = new WindowsLanguageCodeIdentifier { LocaleId = localeId, LocaleName = WindowsLanguageCodeIdentifier.ParseLocaleName(localeStr) };
 
-            if (!lcid.IsLongSystemTime) return true;
-
-            // because in .net 2.0, TimeSpan does not have a ToString method with arguments, we will parse here the long time pattern to get the tokens that will be used in the parser.
-
-            var timeTokensList = new List<string>();
-            var tokenizer = new Tokenizer(CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern);
-            string timeToken;
-            bool syntaxError;
-            
-            while ((timeToken = ReadToken(tokenizer, out syntaxError)) != null)
-            {
-                // A .NET pattern quotes text with ', but a number format shows ' as itself
-                if (timeToken == "'")
-                {
-                    syntaxError = true;
-                }
-
-                if (syntaxError)
-                {
-                    break;
-                }
-                timeTokensList.Add(timeToken);
-            }
-
-            if (!syntaxError)
-            {
-                lcid.TimeTokens = timeTokensList;
-            }
             return true;
         }
     }

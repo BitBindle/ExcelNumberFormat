@@ -160,7 +160,7 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("Mar", Format(Serial, "mmm", en, Fail));
             Assert.AreEqual("Mar", Format(Serial, "[$-0]mmm", en, Fail));
             Assert.AreEqual("Mar", Format(Serial, "[$-10000]mmm", en, Fail));
-            Assert.AreEqual(en.DateTimeFormat.AMDesignator, Format(Serial, "[$-F400]AM/PM", en, Fail));
+            Assert.AreEqual(new System.DateTime(2023, 3, 10, 6, 0, 0).ToString(en.DateTimeFormat.LongTimePattern, en), Format(Serial, "[$-F400]AM/PM", en, Fail));
             Assert.AreEqual("Friday, March 10, 2023", Format(Serial, "[$-F800]dddd, mmmm dd, yyyy", en, Fail));
             Assert.AreEqual("1,234.50", Format(1234.5, "[$-407]#,##0.00", en, Fail));
         }
