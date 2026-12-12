@@ -134,6 +134,11 @@ namespace ExcelNumberFormat.Tests
             ids.Clear();
             Assert.AreEqual("M4", new NumberFormat("[$-401]B2mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
             CollectionAssert.AreEqual(new[] { 0x401 }, ids);
+
+            // The abbreviated month and era names also come from the Hijri calendar of the resolved culture
+            arabic.DateTimeFormat.AbbreviatedMonthNames = new[] { "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "" };
+            Assert.AreEqual("A4", new NumberFormat("[$-409]B2mmm").Format(Date, new CultureInfo("en-US"), false, resolver));
+            Assert.AreEqual(arabic.DateTimeFormat.GetAbbreviatedEraName(1), new NumberFormat("[$-409]B2g").Format(Date, new CultureInfo("en-US"), false, resolver));
         }
 
         [TestMethod]
