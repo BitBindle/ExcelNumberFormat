@@ -601,15 +601,15 @@ namespace ExcelNumberFormat
 
                         if (digits == 3)
                         {
-                            result.Append(hijriNames != null ? hijriNames.AbbreviatedMonthNames[month - 1] : names.DateTimeFormat.AbbreviatedMonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetAbbreviatedMonthName(month) : names.DateTimeFormat.AbbreviatedMonthNames[month - 1]);
                         }
                         else if (digits == 4)
                         {
-                            result.Append(hijriNames != null ? hijriNames.MonthNames[month - 1] : names.DateTimeFormat.MonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetMonthName(month) : names.DateTimeFormat.MonthNames[month - 1]);
                         }
                         else if (digits == 5)
                         {
-                            result.Append((hijriNames != null ? hijriNames.MonthNames[month - 1] : names.DateTimeFormat.MonthNames[month - 1])[0]);
+                            result.Append((hijriNames != null ? hijriNames.GetMonthName(month) : names.DateTimeFormat.MonthNames[month - 1])[0]);
                         }
                         else
                         {
@@ -670,7 +670,7 @@ namespace ExcelNumberFormat
                     if (isHijri)
                     {
                         hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver);
-                        result.Append(digits < 3 ? hijriNames.AbbreviatedEraName : hijriNames.EraName);
+                        result.Append(digits < 3 ? hijriNames.GetAbbreviatedEraName() : hijriNames.GetEraName());
                     }
                     else
                     {

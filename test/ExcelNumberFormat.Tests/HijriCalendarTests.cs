@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
@@ -134,6 +134,20 @@ namespace ExcelNumberFormat.Tests
             ids.Clear();
             Assert.AreEqual("M4", new NumberFormat("[$-401]B2mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
             CollectionAssert.AreEqual(new[] { 0x401 }, ids);
+        }
+
+        [TestMethod]
+        public void TestBuiltInNamesWhenTheResolverGivesNoHijriCalendar()
+        {
+            // A resolver that gives no culture with a Hijri calendar for 0x401 leads to the built-in Arabic names
+            var en = new CultureInfo("en-US");
+            LocaleCultureResolver gregorian = (id, name, culture) => id == 0x401 ? en : null;
+            LocaleCultureResolver none = (id, name, culture) => null;
+
+            Assert.AreEqual("ربيع الآخر", new NumberFormat("B2mmmm").Format(Date, en, false, gregorian));
+            Assert.AreEqual("بعد الهجرة", new NumberFormat("B2ggg").Format(Date, en, false, gregorian));
+            Assert.AreEqual("ربيع الآخر", new NumberFormat("B2mmm").Format(Date, en, false, none));
+            Assert.AreEqual("هـ", new NumberFormat("B2g").Format(Date, en, false, none));
         }
 
         [TestMethod]

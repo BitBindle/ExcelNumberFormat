@@ -7,7 +7,8 @@ using TestClass = NUnit.Framework.TestFixtureAttribute;
 using TestMethod = NUnit.Framework.TestAttribute;
 
 // Without culture data, no culture has a Hijri calendar. The Hijri month and era names then come from the built-in
-// Arabic names, so each runtime shows the same text. The names are those of ar-SA in ICU 72 (CLDR 42).
+// Arabic names, so each runtime shows the same text. The names are those of ar-SA in ICU 72 (CLDR 42). Excel was not
+// available to check them.
 
 namespace ExcelNumberFormat.Tests
 {
