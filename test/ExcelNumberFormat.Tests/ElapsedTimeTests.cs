@@ -92,6 +92,24 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("4523 Januar", Format(3.14159, "[$-407][m] mmmm"));
             Assert.AreEqual("4523 1", Format(3.14159, "[$-F800][m] m"));
             Assert.AreEqual("23 271433", Format(3.14159, "m [s]"));
+            Assert.AreEqual("23:53 4523", Format(3.14159, "m:ss [m]"));
+        }
+
+        [Test]
+        public void TestDateSeparatorInAnElapsedTime()
+        {
+            // The separator is that of the culture, as in a date. The text is not verified with Excel.
+            Assert.AreEqual("75 3.1.1900", new NumberFormat("[h] d/m/yyyy").Format(3.14159, new CultureInfo("de-DE")));
+        }
+
+        [TestCase("h mmm", "3 Jan")]
+        [TestCase("mmmm ss", "January 53")]
+        [TestCase("[h] mmmm", "75 January")]
+        [TestCase("[s] mmm", "271433 Jan")]
+        public void TestMonthNameNextToATimeCode(string format, string expected)
+        {
+            // Only m and mm can be a minute: ECMA-376 Part 1, 18.8.31. The texts are not verified with Excel.
+            Assert.AreEqual(expected, Format(3.14159, format));
         }
 
         [Test]
