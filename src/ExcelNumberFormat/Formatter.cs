@@ -636,9 +636,10 @@ namespace ExcelNumberFormat
             // Only month names need the names of the Hijri calendar, so find them only for these codes
             HijriNames hijriNames = null;
 
-            // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era
+            // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era.
+            // The digit system of the locale code does not change the era.
             var isJapanese = node.Calendar == JapaneseCalendar;
-            var japaneseEra = isJapanese || (!isHijri && lcid != null && lcid.LocaleId == JapaneseLcid) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
+            var japaneseEra = isJapanese || (!isHijri && lcid != null && (lcid.LocaleId & 0xFFFFFF) == JapaneseLcid) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
 
             // The Korean and the Thai calendar have Gregorian months and days, but count from another year
             if (node.Calendar == KoreanCalendar)
@@ -760,7 +761,7 @@ namespace ExcelNumberFormat
                 else if (token.StartsWith("g", StringComparison.OrdinalIgnoreCase))
                 {
                     var digits = token.Length;
-                    // Excel shows no era for the calendars 4 to 7. No Excel result is known for the other calendars.
+                    // Excel shows no era for the calendars 4 to 7. An earlier branch shows the Japanese era. No Excel result is known for the other calendars.
                     if (node.Calendar < 4 || node.Calendar > ThaiCalendar)
                     {
                         var era = culture.DateTimeFormat.Calendar.GetEra(date.AdjustedDateTime);

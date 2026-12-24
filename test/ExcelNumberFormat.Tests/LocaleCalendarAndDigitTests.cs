@@ -138,6 +138,9 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("25-06-15", Format(18429, "[$-30409]yyyy-mm-dd"));
             Assert.AreEqual("282-01-01", Format(146099, "[$-30409]yyyy-mm-dd"));
 
+            // The digit system does not change the era. The text is not verified with Excel.
+            Assert.AreEqual("令和８", Format(Date, "[$-1D000411]ggge"));
+
             // No era of the table has this date, so the year is Gregorian. Excel has no such date.
             Assert.AreEqual("1867", Format(new DateTime(1867, 12, 31), "[$-30409]yyyy"));
         }
@@ -222,7 +225,8 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("٧5", Format(7, "[$-2000000]0\"5\""));
             Assert.AreEqual("5١٢.٥", Format(12.5, "[$-2000000]\"5\"General"));
 
-            // These two texts follow from the other results. They are not verified with Excel.
+            // These texts follow from the other results. They are not verified with Excel.
+            Assert.AreEqual("฿๑,๒๓๔.๕๐", Format(1234.5, "[$฿-D07041E]#,##0.00"));
             Assert.AreEqual("Q1 ٣٦", Format(1.5, "[$-2000000]\"Q1 \"[h]"));
             Assert.AreEqual("a1", Format("a1", "[$-2000000]General"));
         }

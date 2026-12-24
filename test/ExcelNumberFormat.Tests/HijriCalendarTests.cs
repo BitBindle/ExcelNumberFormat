@@ -45,7 +45,7 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("23/09/2026", Format(Date, "[$-0401]dd/mm/yyyy", en));
 
             // The calendar of the locale code comes before a calendar code of the section.
-            // Excel 16 for Windows shows the Thai year for [$-70409]B1yyyy.
+            // Excel 16 for Windows shows the Thai year for [$-70409]B1yyyy. The text for the Hijri calendar follows from that and is not verified.
             Assert.AreEqual("11/04/1448", Format(Date, "[$-060401]B1dd/mm/yyyy", en));
             Assert.AreEqual("11/04/1448", Format(Date, "[$-0401]B2dd/mm/yyyy", en));
         }
@@ -106,7 +106,7 @@ namespace ExcelNumberFormat.Tests
         public void TestEraAndEraYear()
         {
             // Excel 16 for Windows shows no era for [$-60409]ggg. For the calendars 5 and 7, it shows the Gregorian year for e.
-            // The text of e with the Hijri calendar follows from that.
+            // The texts of e with the Hijri calendar and of g with B2 follow from that. They are not verified with Excel.
             var en = new CultureInfo("en-US");
             Assert.AreEqual(" 1448", Format(Date, "[$-060409]ggg yyyy", en));
             Assert.AreEqual(" 1448", Format(Date, "B2g yyyy", en));
