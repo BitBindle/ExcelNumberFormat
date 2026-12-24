@@ -37,7 +37,7 @@ Console.WriteLine(format.Format(44995, CultureInfo.InvariantCulture, false, (loc
 NumberFormat.DefaultLocaleCultureResolver = (localeId, localeName, culture) => localeId == 0x407 ? myGermanCulture : culture;
 ```
 
-A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. A calendar value of the locale code replaces `B1` and `B2`. The month names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So a language without a Hijri calendar shows the same names on each runtime, also with invariant globalization.
+A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. A calendar value of the locale code that the library knows replaces `B1` and `B2`. The month names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So a language without a Hijri calendar shows the same names on each runtime, also with invariant globalization.
 
 A locale code can also select these calendars and digits. The texts are verified with Excel 16 for Windows.
 
@@ -45,7 +45,7 @@ A locale code can also select these calendars and digits. The texts are verified
 - The calendar values 7, 9, 10 and 11 show Thai, French, Arabic (Lebanon) and Arabic (Egypt) month and day names. The library gets these names as it gets the names of a locale code.
 - The digit systems 2 to 19 and 29 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`. The digits of quoted text do not change.
 
-Except the value 6 for the Hijri calendar, the other calendar values and digit systems have no effect.
+Except the value 6 for the Hijri calendar, the other calendar values and digit systems have no effect on the dates and digits. The calendar values 4 to 7 show no era for `g`, `gg` and `ggg`.
 
 ## Features
 

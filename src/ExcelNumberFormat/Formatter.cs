@@ -539,7 +539,11 @@ namespace ExcelNumberFormat
                 {
                     AppendPadded(hours.Value, token.Length, result);
                 }
-                else if (token == "/" || IsDateInDuration(tokens, i))
+                else if (token == "/")
+                {
+                    result.Append(GetDateSeparator(culture));
+                }
+                else if (IsDateInDuration(tokens, i))
                 {
                     // The codes show no sign, so the date is that of the positive time
                     if (date == null && !ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out date))
@@ -575,7 +579,8 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Codes for a day, a month or a year show the date of an elapsed time: Excel shows 3.14159 with "[h] d" as 75 3.
-        /// An m or mm is a minute after an hour or a second, or before a second. After [m], it is always the month.
+        /// An m or mm directly after [m] is the month. Else it is a minute after an hour or a second, or before a second.
+        /// Each other m is the month.
         /// </summary>
         private static bool IsDateInDuration(List<string> tokens, int index)
         {
@@ -755,8 +760,8 @@ namespace ExcelNumberFormat
                 else if (token.StartsWith("g", StringComparison.OrdinalIgnoreCase))
                 {
                     var digits = token.Length;
-                    // Excel shows no era for the calendars 4 to 7
-                    if (node.Calendar <= GregorianCalendar)
+                    // Excel shows no era for the calendars 4 to 7. No Excel result is known for the other calendars.
+                    if (node.Calendar < 4 || node.Calendar > ThaiCalendar)
                     {
                         var era = culture.DateTimeFormat.Calendar.GetEra(date.AdjustedDateTime);
                         result.Append(digits < 3 ? culture.DateTimeFormat.GetAbbreviatedEraName(era) : culture.DateTimeFormat.GetEraName(era));
@@ -789,11 +794,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token == "/")
                 {
-#if NETSTANDARD1_0
-                    result.Append(DateTime.MaxValue.ToString("/d", culture)[0]);
-#else
-                    result.Append(culture.DateTimeFormat.DateSeparator);
-#endif
+                    result.Append(GetDateSeparator(culture));
                 }
                 else if (token == ",")
                 {
@@ -823,6 +824,23 @@ namespace ExcelNumberFormat
         private static readonly WindowsLanguageCodeIdentifier ArabicLebanonLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x3001 };
         private static readonly WindowsLanguageCodeIdentifier ArabicEgyptLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0xC01 };
         private static readonly WindowsLanguageCodeIdentifier ThaiLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x41E };
+
+        /// <summary>
+        /// True if the library shows the dates or the names of the calendar. Such a calendar of a locale code replaces the codes B1 and B2.
+        /// </summary>
+        internal static bool IsKnownCalendar(int calendar)
+        {
+            switch (calendar)
+            {
+                case GregorianCalendar:
+                case JapaneseCalendar:
+                case KoreanCalendar:
+                case HijriCalendar:
+                    return true;
+                default:
+                    return GetCalendarLocale(calendar) != null;
+            }
+        }
 
         private static CultureInfo GetCalendarNames(int calendar, CultureInfo names, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
@@ -857,6 +875,15 @@ namespace ExcelNumberFormat
                 default:
                     return null;
             }
+        }
+
+        private static string GetDateSeparator(CultureInfo culture)
+        {
+#if NETSTANDARD1_0
+            return DateTime.MaxValue.ToString("/d", culture).Substring(0, 1);
+#else
+            return culture.DateTimeFormat.DateSeparator;
+#endif
         }
 
         private static string GetAmPmDesignator(int hour, CultureInfo format)

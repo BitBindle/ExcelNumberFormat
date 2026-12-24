@@ -29,7 +29,7 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// The Windows calendar id of the dates: the calendar value of the locale code.
-        /// If that is 0, the code B1 gives 1 and the code B2 gives 6.
+        /// If the library does not know that calendar, the code B1 gives 1 and the code B2 gives 6.
         /// </summary>
         public int Calendar { get; set; }
 

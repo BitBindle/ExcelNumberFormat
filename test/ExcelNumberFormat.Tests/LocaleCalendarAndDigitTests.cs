@@ -120,9 +120,12 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("12332-12-31", Format(2958465, "[$-50409]yyyy-mm-dd"));
             Assert.AreEqual("10542-12-31", Format(2958465, "[$-70409]yyyy-mm-dd"));
 
-            // Without a calendar, the era is that of the culture. No Excel result is known for the calendar 1.
+            Assert.AreEqual("", Format(Date, "[$-40409]ggg"));
+
+            // For the other calendars, the era is that of the culture. These texts are not verified with Excel.
             Assert.AreEqual("A.D.", Format(Date, "ggg"));
             Assert.AreEqual("A.D.", Format(Date, "[$-10409]ggg"));
+            Assert.AreEqual("A.D.", Format(Date, "[$-90409]ggg"));
         }
 
         [Test]
@@ -179,6 +182,21 @@ namespace ExcelNumberFormat.Tests
         {
             Assert.AreEqual("2569", Format(Date, "[$-70409]B1yyyy"));
             Assert.AreEqual("๒๕๖๙", Format(Date, "[$-D07041E]B2yyyy"));
+
+            // These texts are not verified with Excel
+            Assert.AreEqual("2026", Format(Date, "[$-10409]B2yyyy"));
+            Assert.AreEqual("08", Format(Date, "[$-30409]B2yyyy"));
+            Assert.AreEqual("4359", Format(Date, "[$-50409]B2yyyy"));
+            Assert.AreEqual("2026", Format(Date, "[$-90409]B2yyyy"));
+        }
+
+        [Test]
+        public void TestCalendarCodeWithAnUnknownCalendarOfTheLocaleCode()
+        {
+            // The library does not know the calendar 97 (hexadecimal). The text is not verified with Excel.
+            Assert.AreEqual("11/04/1448", Format(Date, "[$-1970000]B2dd/mm/yyyy;@"));
+            Assert.AreEqual("23/09/2026", Format(Date, "[$-1970000]B1dd/mm/yyyy;@"));
+            Assert.AreEqual("23/09/2026", Format(Date, "[$-1970000]dd/mm/yyyy;@"));
         }
 
         [Test]
