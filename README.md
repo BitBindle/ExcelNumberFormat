@@ -72,7 +72,7 @@ A locale code can also select these calendars and digits. The full month names a
 - The calendar values 4 to 7 show no era for `g`, `gg` and `ggg`.
 - The day names stay in the language of the locale code, except for the values 4, 7 and 9 to 12. For these values, the library gets the names as it gets the names of a locale code.
 - The digit systems 2 to 19 and 29 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`.
-- The digit systems 27, 28, 30 and 31 show Chinese or Japanese digits. In a date, a time or General, a number from 10 to 99 has a character for ten: `[$-1B000000]d` shows `二十三`.
+- The digit systems 27, 28, 30 and 31 show Chinese or Japanese digits. In a date or a time, a number from 10 to 99 has a character for ten: `[$-1B000000]d` shows `二十三`. An elapsed time and General also have the characters for hundred, thousand and so on: `[$-1B000000]General` shows 123 as `百二十三`. The digit system 30 shows 10 as `十` in a date or a time of day, and as `一十` in an elapsed time and General.
 - The digits of quoted text do not change.
 - The other calendar values and digit systems have no effect.
 

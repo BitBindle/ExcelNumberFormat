@@ -518,6 +518,9 @@ namespace ExcelNumberFormat
             long minutes = Math.Abs(timeSpan.Minutes);
             long seconds = Math.Abs(timeSpan.Seconds);
 
+            // The code s shows the elapsed seconds after [s]
+            var isSecondElapsed = false;
+
             ExcelDateTime date = null;
             var tokens = node.GeneralTextDateDurationParts;
             for (var i = 0; i < tokens.Count; i++)
@@ -537,6 +540,7 @@ namespace ExcelNumberFormat
                 {
                     seconds = TakeUnits(ref remainingTicks, TimeSpan.TicksPerSecond);
                     minutes = 0; // The elapsed seconds include the minutes
+                    isSecondElapsed = true;
                     AppendPadded(seconds, token.Length - 2, result);
                 }
                 else if (hours.HasValue && token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
@@ -577,8 +581,10 @@ namespace ExcelNumberFormat
 
                 if (token.StartsWith(".0"))
                     node.Digits?.Replace(result, start);
-                else
+                else if (token[0] == '[' || token.StartsWith("h", StringComparison.OrdinalIgnoreCase) || (isSecondElapsed && token.StartsWith("s", StringComparison.OrdinalIgnoreCase)))
                     node.Digits?.ReplaceCount(result, start);
+                else
+                    node.Digits?.ReplaceDatePart(result, start);
             }
 
             return result.ToString();
@@ -806,7 +812,7 @@ namespace ExcelNumberFormat
                 if (token.StartsWith(".0"))
                     node.Digits?.Replace(result, start);
                 else
-                    node.Digits?.ReplaceCount(result, start);
+                    node.Digits?.ReplaceDatePart(result, start);
             }
 
             return result.ToString();

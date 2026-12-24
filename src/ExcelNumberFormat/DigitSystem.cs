@@ -43,20 +43,33 @@ namespace ExcelNumberFormat
         private readonly string digits;
 
         /// <summary>
-        /// The character for ten, or null. A digit system with this character shows the day 23 as 二十三, not as 二三.
+        /// The characters for ten, hundred, thousand, ten thousand and hundred million, or null.
+        /// A digit system with these characters shows the day 23 as 二十三, not as 二三.
         /// </summary>
-        private readonly string ten;
+        private readonly string units;
 
         /// <summary>
-        /// The digit system shows a one before the ten of 10 to 19: 壱拾, not 拾.
+        /// The digit system shows a one before ten, hundred and thousand: 壱拾, not 拾.
         /// </summary>
-        private readonly bool hasOneBeforeTen;
+        private readonly bool hasOneBeforeUnit;
 
-        private DigitSystem(string digits, string ten = null, bool hasOneBeforeTen = false)
+        /// <summary>
+        /// The digit system shows a one before ten also in a date code.
+        /// </summary>
+        private readonly bool hasOneBeforeTenInDate;
+
+        /// <summary>
+        /// The digit system shows one zero for the zeros between two other digits: 101 is 一百○一, not 一百一.
+        /// </summary>
+        private readonly bool hasZeroInside;
+
+        private DigitSystem(string digits, string units = null, bool hasOneBeforeUnit = false, bool hasOneBeforeTenInDate = false, bool hasZeroInside = false)
         {
             this.digits = digits;
-            this.ten = ten;
-            this.hasOneBeforeTen = hasOneBeforeTen;
+            this.units = units;
+            this.hasOneBeforeUnit = hasOneBeforeUnit;
+            this.hasOneBeforeTenInDate = hasOneBeforeTenInDate;
+            this.hasZeroInside = hasZeroInside;
         }
 
         /// <summary>
@@ -67,15 +80,15 @@ namespace ExcelNumberFormat
             switch (number)
             {
                 case 27:
-                    return new DigitSystem(Japanese, "十");
+                    return new DigitSystem(Japanese, "十百千万億");
                 case 28:
-                    return new DigitSystem(JapaneseLegal, "拾", true);
+                    return new DigitSystem(JapaneseLegal, "拾百阡萬億", true, true);
                 case 29:
                     return new DigitSystem(FullWidth);
                 case 30:
-                    return new DigitSystem(Chinese, "十");
+                    return new DigitSystem(Chinese, "十百千万亿", true, false, true);
                 case 31:
-                    return new DigitSystem(ChineseLegal, "拾", true);
+                    return new DigitSystem(ChineseLegal, "拾佰仟万亿", true, true, true);
             }
 
             if (number >= Zeros.Length || Zeros[number] == '\0')
@@ -105,34 +118,89 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Replaces the digits of a date code, of an elapsed time or of a General number.
-        /// Some digit systems have a character for ten. They show the first number of the text with it, if the number is from 10 to 99.
-        /// For example, the General number 23.5 is 二十三.五.
-        /// The digits of a larger number change one by one. This agrees with Excel for a year. No Excel result is known for the elapsed time 100 or the General number 100.
+        /// Replaces the digits of a date or time code. Some digit systems have a character for ten, and show a number from 10 to 99 with it.
+        /// The digits of other numbers, such as a year with four digits, change one by one.
+        /// </summary>
+        public void ReplaceDatePart(StringBuilder text, int start)
+        {
+            if (units != null && FindNumber(text, start, out var first, out var length) && length == 2)
+                ReplaceNumber(text, first, length, hasOneBeforeTenInDate);
+
+            Replace(text, start);
+        }
+
+        /// <summary>
+        /// Replaces the digits of an elapsed time or of a General number. Some digit systems have characters for ten, hundred and so on.
+        /// They show the first number of the text with them, if it is 10 or more. For example, the General number 123.5 is 百二十三.五.
         /// </summary>
         public void ReplaceCount(StringBuilder text, int start)
         {
-            if (ten != null)
+            if (units != null && FindNumber(text, start, out var first, out var length) && length >= 2)
+                ReplaceNumber(text, first, length, hasOneBeforeUnit);
+
+            Replace(text, start);
+        }
+
+        /// <summary>
+        /// Finds the first number of the text. False if the text has none, or if the number starts with a zero, as the code [hh] can show it.
+        /// </summary>
+        private static bool FindNumber(StringBuilder text, int start, out int first, out int length)
+        {
+            first = start;
+            while (first < text.Length && !IsDigit(text[first]))
+                first++;
+
+            length = 0;
+            while (first + length < text.Length && IsDigit(text[first + length]))
+                length++;
+
+            return length > 0 && text[first] != '0';
+        }
+
+        /// <summary>
+        /// Writes a number of at most 12 digits with the characters. A General number has at most 11 digits, and the seconds of the largest TimeSpan have 12.
+        /// </summary>
+        private void ReplaceNumber(StringBuilder text, int first, int length, bool hasOne)
+        {
+            var number = new StringBuilder();
+            var isZeroSkipped = false;
+            var isGroupEmpty = true;
+            for (var i = 0; i < length; i++)
             {
-                var first = start;
-                while (first < text.Length && !IsDigit(text[first]))
-                    first++;
-
-                var end = first;
-                while (end < text.Length && IsDigit(text[end]))
-                    end++;
-
-                if (end - first == 2 && text[first] != '0')
+                var digit = text[first + i] - '0';
+                var power = length - 1 - i;
+                if (digit == 0)
                 {
-                    var tens = text[first] - '0';
-                    var ones = text[first + 1] - '0';
-                    var number = (tens > 1 || hasOneBeforeTen ? digits.Substring(tens, 1) : string.Empty) + ten + (ones > 0 ? digits.Substring(ones, 1) : string.Empty);
-                    text.Remove(first, 2);
-                    text.Insert(first, number);
+                    isZeroSkipped = true;
+                }
+                else
+                {
+                    if (isZeroSkipped && hasZeroInside)
+                        number.Append(digits[0]);
+
+                    // 10000 always has a one: 一万
+                    if (digit > 1 || hasOne || power % 4 == 0)
+                        number.Append(digits[digit]);
+                    if (power % 4 > 0)
+                        number.Append(units[power % 4 - 1]);
+
+                    isZeroSkipped = false;
+                    isGroupEmpty = false;
+                }
+
+                // Each four digits form a group with one character for ten thousand or hundred million.
+                // The zeros at the end of a group show no zero: 101234 is 一十万一千二百三十四.
+                if (power % 4 == 0 && !isGroupEmpty)
+                {
+                    if (power > 0)
+                        number.Append(units[2 + power / 4]);
+                    isGroupEmpty = true;
+                    isZeroSkipped = false;
                 }
             }
 
-            Replace(text, start);
+            text.Remove(first, length);
+            text.Insert(first, number.ToString());
         }
 
         private static bool IsDigit(char c)
