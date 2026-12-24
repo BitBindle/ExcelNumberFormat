@@ -8,25 +8,44 @@ namespace ExcelNumberFormat
     internal class HijriNames
     {
         /// <summary>
-        /// The Arabic names of the Hijri calendar of ar-SA in ICU 72 (CLDR 42). The table is built in, so each runtime
-        /// gives the same names, also without culture data and on netstandard1.0. Excel was not available to check the
-        /// names. The Microsoft documentation of HijriCalendar lists other names for the months 4 and 6.
+        /// The names that Excel 16 for Windows shows for =TEXT(date, "[$-60401]mmmm"). They have a no-break space.
+        /// The table is built in, so each runtime gives the same names, also without culture data and on netstandard1.0.
         /// </summary>
         public static readonly HijriNames Arabic = new HijriNames(
             new[]
             {
                 "محرم",
                 "صفر",
-                "ربيع الأول",
-                "ربيع الآخر",
-                "جمادى الأولى",
-                "جمادى الآخرة",
+                "ربيع\u00A0الأول",
+                "ربيع\u00A0الثاني",
+                "جمادى\u00A0الأولى",
+                "جمادى\u00A0الثانية",
                 "رجب",
                 "شعبان",
                 "رمضان",
                 "شوال",
-                "ذو القعدة",
-                "ذو الحجة"
+                "ذو\u00A0القعدة",
+                "ذو\u00A0الحجة"
+            });
+
+        /// <summary>
+        /// The names that Excel 16 for Windows shows for =TEXT(date, "[$-60409]mmmm").
+        /// </summary>
+        public static readonly HijriNames English = new HijriNames(
+            new[]
+            {
+                "Muharram",
+                "Safar",
+                "Rabi' Awwal",
+                "Rabi' Thani",
+                "Jamada El Oula",
+                "Jamada El Thaniah",
+                "Rajab",
+                "Sha'ban",
+                "Ramadan",
+                "Shawwal",
+                "Thoul Ki'dah",
+                "Thoul Hijjah"
             });
 
         private readonly string[] monthNames;
@@ -56,6 +75,20 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
+        /// True if the Hijri calendar is the calendar of the culture, not only an optional calendar.
+        /// </summary>
+        public static bool HasHijriCalendar(CultureInfo culture)
+        {
+            return IsHijri(culture.DateTimeFormat.Calendar);
+        }
+
+        private static bool IsHijri(Calendar calendar)
+        {
+            // netstandard1.0 has no HijriCalendar type, so compare the name of the type
+            return calendar.GetType().Name == "HijriCalendar";
+        }
+
+        /// <summary>
         /// The names of the Hijri calendar of the culture: its calendar or one of its optional calendars. Null if the culture has none.
         /// </summary>
         public static HijriNames TryGet(CultureInfo culture)
@@ -63,13 +96,12 @@ namespace ExcelNumberFormat
             if (culture == null)
                 return null;
 
-            // netstandard1.0 has no HijriCalendar type, so compare the name of the type
-            if (culture.DateTimeFormat.Calendar.GetType().Name == "HijriCalendar")
+            if (HasHijriCalendar(culture))
                 return new HijriNames(culture.DateTimeFormat);
 
             foreach (var calendar in culture.OptionalCalendars)
             {
-                if (calendar.GetType().Name == "HijriCalendar")
+                if (IsHijri(calendar))
                 {
                     var format = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
                     format.Calendar = calendar;

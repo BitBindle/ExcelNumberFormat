@@ -23,15 +23,15 @@ namespace ExcelNumberFormat.Tests
         {
             var lines = FormatWithInvariantGlobalization(
                 "[$-060401]dd mmmm yyyy", Date,
-                "B2mmm", Date,
-                "B2mmmmm", Date,
+                "[$-060407]mmm", Date,
+                "[$-060409]mmmmm", Date,
                 "dd mmmm yyyy", Date);
 
             Assert.AreEqual(new[]
             {
-                "11 ربيع الآخر 1448",
-                "ربيع الآخر",
-                "ر",
+                "11 ربيع\u00A0الثاني 1448",
+                "ربيع\u00A0الثاني",
+                "R",
                 "23 September 2026",
             }, lines);
         }
