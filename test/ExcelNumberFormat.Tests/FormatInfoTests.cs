@@ -108,12 +108,14 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestDatePartsOfElapsedTimeAgreeWithFormat()
         {
-            // In an elapsed time, Format shows d and y as literal text, and also an h without [h] before it
-            Assert.AreEqual("12 d", new NumberFormat("[h] d").Format(0.5, CultureInfo.InvariantCulture));
-            Assert.AreEqual(DateTimeParts.Hour, Parts("[h] d"));
-            Assert.AreEqual("d 30:00", new NumberFormat("d [h]:mm").Format(1.25, CultureInfo.InvariantCulture));
-            Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Minute, Parts("d [h]:mm"));
-            Assert.AreEqual(DateTimeParts.Minute | DateTimeParts.Second, Parts("yyyy [mm]:ss"));
+            // In an elapsed time, Format shows the date for d and y. It shows an h without [h] before it as literal text.
+            Assert.AreEqual("12 0", new NumberFormat("[h] d").Format(0.5, CultureInfo.InvariantCulture));
+            Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Day, Parts("[h] d"));
+            Assert.AreEqual("1 30:00", new NumberFormat("d [h]:mm").Format(1.25, CultureInfo.InvariantCulture));
+            Assert.AreEqual(DateTimeParts.Day | DateTimeParts.Hour | DateTimeParts.Minute, Parts("d [h]:mm"));
+            Assert.AreEqual("4523 h", new NumberFormat("[m] h").Format(3.14159, CultureInfo.InvariantCulture));
+            Assert.AreEqual(DateTimeParts.Minute, Parts("[m] h"));
+            Assert.AreEqual(DateTimeParts.Year | DateTimeParts.Minute | DateTimeParts.Second, Parts("yyyy [mm]:ss"));
         }
 
         [TestMethod]
