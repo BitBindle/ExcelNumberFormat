@@ -39,7 +39,7 @@ NumberFormat.DefaultLocaleCultureResolver = (localeId, localeName, culture) => l
 
 A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. A calendar value of the locale code that the library knows replaces `B1` and `B2`. The month names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So a language without a Hijri calendar shows the same names on each runtime, also with invariant globalization.
 
-A locale code can also select these calendars and digits. The years, the full month names and the digits are verified with Excel 16 for Windows.
+A locale code can also select these calendars and digits. The years, the full month names and the digits are verified with Excel 16 for Windows. The names of April, May, July, October and November for the calendar value 7 are not verified.
 
 - The calendar value 3 shows the year of the Japanese era. The value 5 shows the Korean year, and the value 7 the Thai year. For the values 5 and 7, `e` shows the Gregorian year.
 - The calendar values 7, 9, 10 and 11 show Thai, French, Arabic (Lebanon) and Arabic (Egypt) month and day names. The library gets these names as it gets the names of a locale code.
