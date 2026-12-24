@@ -39,6 +39,14 @@ NumberFormat.DefaultLocaleCultureResolver = (localeId, localeName, culture) => l
 
 A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. The month and era names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So a language without a Hijri calendar shows the same names on each runtime, also with invariant globalization.
 
+A locale code can also select these calendars and digits. The years, the digits, and the names of September are verified with Excel 16 for Windows.
+
+- The calendar value 3 shows the year of the Japanese era. The value 5 shows the Korean year, and the value 7 the Thai year.
+- The calendar values 7, 9, 10 and 11 show Thai, French, Arabic (Lebanon) and Arabic (Egypt) month names. The library gets these names as it gets the names of a locale code.
+- The digit systems 2 to 19 and 29 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`. The digits of quoted text do not change.
+
+Except the value 6 for the Hijri calendar, the other calendar values and digit systems have no effect.
+
 ## Features
 
 - Parses and formats most custom number formats as expected: decimal, percent, thousands, exponential, fraction, currency, date/time, duration, text.
@@ -46,7 +54,7 @@ A date section with the calendar code `B2`, or with the calendar value 6 of a lo
 - `GetColor(value)` gives the color of the section that formats the value, for example `[Red]` or `[Color10]`: a color name and a palette index from 1 to 56, or null.
 - Describes a format without a value: `IsDateTimeFormat`, `IsTimeSpanFormat`, `IsPercentFormat` (a section has a `%` outside quotes), and `DateTimeParts` (the year, month, day, hour, minute and second codes of the first section that shows a date, a time or an elapsed time).
 - Formats values with relevant constants from CultureInfo.
-- A locale code such as `[$-407]` selects the language of the month names, day names and AM/PM designators. A language tag, such as `[$-de-DE]`, has the same effect. Excel also writes a tag, such as `[$-en-US,1]`, in the formatCode16 attribute. numfmt also reads POSIX names, such as `[$-de_DE.utf8]` or `[$-de@euro]`, and the library reads them as tags. A code such as `[$-de]` is a locale id and a tag; the tag gives the culture if the id does not. Only `[$-411]` selects the Japanese era. `[$-x-sysdate]` and `[$-x-systime]` stay unknown codes. The separators always come from the CultureInfo. If the language of the locale code is not known, or for a locale id on netstandard1.0, the names also come from the CultureInfo. On netstandard1.0, an unknown tag can give the names of the invariant culture.
+- A locale code such as `[$-407]` selects the language of the month names, day names and AM/PM designators. A language tag, such as `[$-de-DE]`, has the same effect. Excel also writes a tag, such as `[$-en-US,1]`, in the formatCode16 attribute. numfmt also reads POSIX names, such as `[$-de_DE.utf8]` or `[$-de@euro]`, and the library reads them as tags. A code such as `[$-de]` is a locale id and a tag; the tag gives the culture if the id does not. Only `[$-411]` and the calendar value 3 select the Japanese era. `[$-x-sysdate]` and `[$-x-systime]` stay unknown codes. The separators always come from the CultureInfo. If the language of the locale code is not known, or for a locale id on netstandard1.0, the names also come from the CultureInfo. On netstandard1.0, an unknown tag can give the names of the invariant culture.
 - Supports DateTime, TimeSpan and numeric values for date and duration formats.
 - Supports both 1900- and 1904-based numeric datetimes (Excel on Mac uses 1904-based dates).
 - Targets net20 and netstandard1.0 for max compatibility.

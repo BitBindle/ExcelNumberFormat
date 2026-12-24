@@ -21,9 +21,14 @@ namespace ExcelNumberFormat
         public bool IsLongSystemTime => LocaleId == 0xF400;
 
         /// <summary>
-        /// The third byte of the locale id is a Windows calendar id, and 6 is CAL_HIJRI.
+        /// The third byte of the locale id is a Windows calendar id. For example, 6 is CAL_HIJRI.
         /// </summary>
-        public bool IsHijri => ((LocaleId >> 16) & 0xFF) == 6;
+        public int Calendar => (LocaleId >> 16) & 0xFF;
+
+        /// <summary>
+        /// The fourth byte of the locale id is the number of a digit system.
+        /// </summary>
+        public int DigitSystem => (LocaleId >> 24) & 0xFF;
 
         /// <summary>
         /// The code names a language: a locale id or a language tag.
