@@ -20,9 +20,11 @@ namespace ExcelNumberFormat
         {
             if (Parser.ParseNumberTokens(tokens, 0, out var beforeDecimal, out var decimalSeparator, out var afterDecimal) == tokens.Count)
             {
-                bool thousandSeparator;
-                var divisor = GetTrailingCommasDivisor(tokens, out thousandSeparator);
+                var divisor = GetTrailingCommasDivisor(beforeDecimal) * GetTrailingCommasDivisor(afterDecimal);
                 var multiplier = GetPercentMultiplier(tokens);
+
+                if (beforeDecimal != null)
+                    QuoteLeadingCommas(beforeDecimal);
 
                 format = new DecimalSection()
                 {
@@ -31,7 +33,7 @@ namespace ExcelNumberFormat
                     AfterDecimal = afterDecimal,
                     PercentMultiplier = multiplier,
                     ThousandDivisor = divisor,
-                    ThousandSeparator = thousandSeparator
+                    ThousandSeparator = HasThousandSeparator(beforeDecimal, afterDecimal)
                 };
 
                 return true;
@@ -54,50 +56,53 @@ namespace ExcelNumberFormat
             return multiplier;
         }
 
-        static double GetTrailingCommasDivisor(List<string> tokens, out bool thousandSeparator)
+        /// <summary>
+        /// Returns true if a comma shows the thousand separators.
+        /// Such a comma is between two placeholders, or between the decimal separator and a placeholder.
+        /// The commas directly after the last placeholder of <paramref name="beforeDecimal"/> divide the value and do not count.
+        /// </summary>
+        static bool HasThousandSeparator(List<string> beforeDecimal, List<string> afterDecimal)
         {
-            // This parses all comma literals in the part list:
-            // Each comma after the last digit placeholder divides the result by 1000.
-            // If there are any other commas, display the result with thousand separators.
-            bool hasLastPlaceholder = false;
-            var divisor = 1.0;
+            return
+                (beforeDecimal != null && HasCommaBeforeLastPlaceholder(beforeDecimal, beforeDecimal.FindIndex(Token.IsPlaceholder) + 1)) ||
+                (afterDecimal != null && HasCommaBeforeLastPlaceholder(afterDecimal, 0));
+        }
 
-            for (var j = 0; j < tokens.Count; j++)
+        static bool HasCommaBeforeLastPlaceholder(List<string> tokens, int start)
+        {
+            var last = tokens.FindLastIndex(Token.IsPlaceholder);
+            for (var i = start; i < last; i++)
             {
-                var tokenIndex = tokens.Count - 1 - j;
-                var token = tokens[tokenIndex];
-
-                if (!hasLastPlaceholder)
-                {
-                    if (Token.IsPlaceholder(token))
-                    {
-                        // Each trailing comma multiplies the divisor by 1000
-                        for (var k = tokenIndex + 1; k < tokens.Count; k++)
-                        {
-                            token = tokens[k];
-                            if (token == ",")
-                                divisor *= 1000.0;
-                            else
-                                break;
-                        }
-
-                        // Continue scanning backwards from the last digit placeholder, 
-                        // but now look for a thousand separator comma
-                        hasLastPlaceholder = true;
-                    }
-                }
-                else
-                {
-                    if (token == ",")
-                    {
-                        thousandSeparator = true;
-                        return divisor;
-                    }
-                }
+                if (tokens[i] == ",")
+                    return true;
             }
 
-            thousandSeparator = false;
+            return false;
+        }
+
+        static double GetTrailingCommasDivisor(List<string> tokens)
+        {
+            // Each comma directly after the last placeholder divides the result by 1000.
+            // Excel does this for the digits before and after the decimal separator: "#,.#," divides by 1000 two times.
+            var divisor = 1.0;
+            var last = tokens != null ? tokens.FindLastIndex(Token.IsPlaceholder) : -1;
+            if (last < 0)
+                return divisor;
+
+            for (var i = last + 1; i < tokens.Count && tokens[i] == ","; i++)
+                divisor *= 1000.0;
+
             return divisor;
+        }
+
+        static void QuoteLeadingCommas(List<string> tokens)
+        {
+            // Excel shows a comma before the first placeholder as text: ",#" shows 1234567 as ,1234567
+            for (var i = 0; i < tokens.Count && !Token.IsPlaceholder(tokens[i]); i++)
+            {
+                if (tokens[i] == ",")
+                    tokens[i] = "\",\"";
+            }
         }
     }
 }
