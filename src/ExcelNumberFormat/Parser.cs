@@ -359,8 +359,14 @@ namespace ExcelNumberFormat
                 tokenizer.ReadString(">") ||
                 tokenizer.ReadString("="))
             {
+                var op = tokenizer.Substring(0, tokenizer.Position);
+
+                // Excel accepts spaces between the operator and the value
+                while (tokenizer.ReadString(" "))
+                {
+                }
+
                 var conditionPosition = tokenizer.Position;
-                var op = tokenizer.Substring(0, conditionPosition);
 
                 if (ReadConditionValue(tokenizer))
                 {
