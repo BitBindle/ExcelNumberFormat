@@ -33,7 +33,7 @@ namespace ExcelNumberFormat
                     AfterDecimal = afterDecimal,
                     PercentMultiplier = multiplier,
                     ThousandDivisor = divisor,
-                    ThousandSeparator = HasThousandSeparator(beforeDecimal, afterDecimal)
+                    ThousandSeparator = HasThousandSeparator(beforeDecimal)
                 };
 
                 return true;
@@ -57,23 +57,18 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Returns true if a comma shows the thousand separators.
-        /// Such a comma is between two placeholders, or between the decimal separator and a placeholder.
-        /// The commas directly after the last placeholder of <paramref name="beforeDecimal"/> divide the value and do not count.
+        /// Returns true if a comma shows the thousand separators. Such a comma is between two placeholders before the decimal separator.
+        /// The commas directly after the last placeholder divide the value and do not count.
         /// </summary>
-        internal static bool HasThousandSeparator(List<string> beforeDecimal, List<string> afterDecimal)
+        internal static bool HasThousandSeparator(List<string> beforeDecimal)
         {
-            return
-                (beforeDecimal != null && HasCommaBeforeLastPlaceholder(beforeDecimal, beforeDecimal.FindIndex(Token.IsPlaceholder) + 1)) ||
-                (afterDecimal != null && HasCommaBeforeLastPlaceholder(afterDecimal, 0));
-        }
+            if (beforeDecimal == null)
+                return false;
 
-        static bool HasCommaBeforeLastPlaceholder(List<string> tokens, int start)
-        {
-            var last = tokens.FindLastIndex(Token.IsPlaceholder);
-            for (var i = start; i < last; i++)
+            var last = beforeDecimal.FindLastIndex(Token.IsPlaceholder);
+            for (var i = beforeDecimal.FindIndex(Token.IsPlaceholder) + 1; i < last; i++)
             {
-                if (tokens[i] == ",")
+                if (beforeDecimal[i] == ",")
                     return true;
             }
 

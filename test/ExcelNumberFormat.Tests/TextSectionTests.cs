@@ -51,9 +51,8 @@ namespace ExcelNumberFormat.Tests
             Test(0, "0;@", "0");
             Test(-1.5, "0;-0;@", "-2");
             Test(0, "0;-0;@", "0");
-
-            // Not verified with Excel. The number shows as General, as for the third result.
             Test(1234567890123, "@", "1.23457E+12");
+            Test(1 / 3.0, "@", "0.333333333");
         }
 
         [TestMethod]
@@ -66,19 +65,19 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestConditionsBeforeTheTextSection()
         {
-            // LibreOffice shows these texts. They are not verified with Excel.
+            // Excel 16 for Windows gives the first two results of =TEXT(value, format).
             // Without the text section, the second of two sections applies to each other number.
             Test(1234567890, "[<=9999999]###-####;(###) ###-####;@", "(123) 456-7890");
             Test(5, "[>100]0;0.0;@", "5.0");
 
-            // No section applies to 0, so the library shows the value as text
+            // No section applies to 0. Excel gives #VALUE!, and the library shows the value as text.
             Test(0, "[>0]0;[<0]-0;\"x\"@", "0");
         }
 
         [TestMethod]
         public void TestLiteralSectionAppliesToNumbers()
         {
-            // LibreOffice shows these texts. They are not verified with Excel. A last section without "@" is not a text section.
+            // Excel 16 for Windows gives these results of =TEXT(value, format). A last section without "@" is not a text section.
             Test(-1.5, "0;\"none\"", "none");
             Test(0, "0;-0;\"none\"", "none");
         }
