@@ -53,6 +53,9 @@ namespace ExcelNumberFormat
                     var dateValue = dateDigits > 0 || ShowsTime(node) ? RoundSubSeconds(value, dateDigits) : value;
                     if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
                     {
+                        if (node.Lcid != null && node.Lcid.IsLongSystemDate)
+                            return excelDateTime.ToString(culture.DateTimeFormat.LongDatePattern, culture);
+
                         return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, node, culture, localeCultureResolver);
                     }
                     else
@@ -123,8 +126,7 @@ namespace ExcelNumberFormat
                 if (token.StartsWith("h", StringComparison.OrdinalIgnoreCase) || token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
                     return true;
 
-                // m is the minute after an hour or before a second, as in FormatDate
-                if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase) && (LookBackDatePart(tokens, i - 1, "h") || LookAheadDatePart(tokens, i + 1, "s")))
+                if (IsMinute(tokens, i))
                     return true;
             }
 
@@ -516,9 +518,7 @@ namespace ExcelNumberFormat
             long minutes = Math.Abs(timeSpan.Minutes);
             long seconds = Math.Abs(timeSpan.Seconds);
 
-            // [$-F800] replaces a whole date with the long date of the system, so it gives no month
-            var isLongSystemDate = node.Lcid != null && node.Lcid.IsLongSystemDate;
-
+            ExcelDateTime date = null;
             var tokens = node.GeneralTextDateDurationParts;
             for (var i = 0; i < tokens.Count; i++)
             {
@@ -531,8 +531,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
                 {
-                    minutes = TakeUnits(ref remainingTicks, TimeSpan.TicksPerMinute);
-                    AppendPadded(minutes, token.Length - 2, result);
+                    AppendPadded(TakeUnits(ref remainingTicks, TimeSpan.TicksPerMinute), token.Length - 2, result);
                 }
                 else if (token.StartsWith("[s", StringComparison.OrdinalIgnoreCase))
                 {
@@ -544,10 +543,14 @@ namespace ExcelNumberFormat
                 {
                     AppendPadded(hours.Value, token.Length, result);
                 }
-                else if (!isLongSystemDate && IsMonthInDuration(tokens, i))
+                else if (token == "/")
                 {
-                    // The codes show no sign, so the month is that of the positive time
-                    if (!ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out var date))
+                    result.Append(GetDateSeparator(culture));
+                }
+                else if (IsDateInDuration(tokens, i))
+                {
+                    // The codes show no sign, so the date is that of the positive time
+                    if (date == null && !ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out date))
                         throw new FormatException("Unexpected date value");
 
                     result.Append(FormatDate(date, new List<string> { token }, node, culture, localeCultureResolver));
@@ -579,20 +582,23 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// An m after [m] is the month of the date: Excel shows 3.14159 with "[m] m" as 4523 1.
-        /// No Excel result is known for an m between [m] and a second. It stays a minute, as in a date.
+        /// Codes for a day, a month or a year show the date of an elapsed time: Excel shows 3.14159 with "[h] d" as 75 3.
+        /// An m or mm directly after [m] is the month. Else it is a minute after an hour or a second, or before a second.
+        /// Each other m is the month.
         /// </summary>
-        private static bool IsMonthInDuration(List<string> tokens, int index)
+        private static bool IsDateInDuration(List<string> tokens, int index)
         {
-            if (!tokens[index].StartsWith("m", StringComparison.OrdinalIgnoreCase) || LookAheadDatePart(tokens, index + 1, "s") || LookAheadDatePart(tokens, index + 1, "[s"))
+            var token = tokens[index];
+            if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase) || token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (!token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            // Another m can be between [m] and this m
-            var previous = index - 1;
-            while (previous >= 0 && (!Token.IsDatePart(tokens[previous]) || tokens[previous].StartsWith("m", StringComparison.OrdinalIgnoreCase)))
-                previous--;
-
-            return previous >= 0 && tokens[previous].StartsWith("[m", StringComparison.OrdinalIgnoreCase);
+            return token.Length > 2 || !LookBackDatePart(tokens, index - 1, "h") && !LookBackDatePart(tokens, index - 1, "[h") &&
+                !LookBackDatePart(tokens, index - 1, "s") && !LookBackDatePart(tokens, index - 1, "[s") &&
+                (LookBackDatePart(tokens, index - 1, "[m") ||
+                    (!LookAheadDatePart(tokens, index + 1, "s") && !LookAheadDatePart(tokens, index + 1, "[s")));
         }
 
         private static long TakeUnits(ref long ticks, long ticksPerUnit)
@@ -610,11 +616,6 @@ namespace ExcelNumberFormat
         private static string FormatDate(ExcelDateTime date, List<string> tokens, Section node, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
             var lcid = node.Lcid;
-            if (lcid != null && lcid.IsLongSystemDate)
-            {
-                return date.ToString(culture.DateTimeFormat.LongDatePattern, culture);
-            }
-
             var containsAmPm = ContainsAmPm(tokens);
 
             // The locale code selects the language of the month names, day names and AM/PM designators.
@@ -676,9 +677,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
-                    // If  "m" or "mm" code is used immediately after the "h" or "hh" code (for hours) or immediately before 
-                    // the "ss" code (for seconds), the application shall display minutes instead of the month. 
-                    if (LookBackDatePart(tokens, i - 1, "h") || LookAheadDatePart(tokens, i + 1, "s"))
+                    if (IsMinute(tokens, i))
                     {
                         var digits = token.Length;
                         result.Append(date.Minute.ToString("D" + digits));
@@ -801,11 +800,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token == "/")
                 {
-#if NETSTANDARD1_0
-                    result.Append(DateTime.MaxValue.ToString("/d", culture)[0]);
-#else
-                    result.Append(culture.DateTimeFormat.DateSeparator);
-#endif
+                    result.Append(GetDateSeparator(culture));
                 }
                 else if (token == ",")
                 {
@@ -852,6 +847,15 @@ namespace ExcelNumberFormat
                 default:
                     return null;
             }
+        }
+
+        private static string GetDateSeparator(CultureInfo culture)
+        {
+#if NETSTANDARD1_0
+            return DateTime.MaxValue.ToString("/d", culture).Substring(0, 1);
+#else
+            return culture.DateTimeFormat.DateSeparator;
+#endif
         }
 
         private static string GetAmPmDesignator(int hour, CultureInfo format)
@@ -944,10 +948,14 @@ namespace ExcelNumberFormat
                 var token = tokens[i];
                 if (section.Type == SectionType.Duration)
                 {
-                    // FormatTimeSpan shows only these codes. It shows d and y as literal text, and also an h without [h] before it.
+                    // FormatTimeSpan shows only these codes. It shows e, g and an h without [h] before it as literal text.
                     if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                         parts |= DateTimeParts.Hour;
-                    else if (IsMonthInDuration(tokens, i))
+                    else if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase))
+                        parts |= DateTimeParts.Day;
+                    else if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
+                        parts |= DateTimeParts.Year;
+                    else if (IsDateInDuration(tokens, i))
                         parts |= DateTimeParts.Month;
                     else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase) || token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
                         parts |= DateTimeParts.Minute;
@@ -958,8 +966,7 @@ namespace ExcelNumberFormat
                     parts |= DateTimeParts.Year;
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Minutes after an hour or before a second, else the month
-                    if (LookBackDatePart(tokens, i - 1, "h") || LookAheadDatePart(tokens, i + 1, "s"))
+                    if (IsMinute(tokens, i))
                         parts |= DateTimeParts.Minute;
                     else
                         parts |= DateTimeParts.Month;
@@ -973,6 +980,17 @@ namespace ExcelNumberFormat
             }
 
             return parts;
+        }
+
+        /// <summary>
+        /// The code m or mm of a date is the minute directly after an hour or directly before a second: ECMA-376 Part 1, 18.8.31.
+        /// Longer codes, such as mmm, are always the month.
+        /// </summary>
+        private static bool IsMinute(List<string> tokens, int index)
+        {
+            var token = tokens[index];
+            return token.Length <= 2 && token.StartsWith("m", StringComparison.OrdinalIgnoreCase) &&
+                (LookBackDatePart(tokens, index - 1, "h") || LookAheadDatePart(tokens, index + 1, "s"));
         }
 
         private static bool LookAheadDatePart(List<string> tokens, int fromIndex, string startsWith)
