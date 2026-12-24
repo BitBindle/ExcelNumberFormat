@@ -23,7 +23,7 @@ namespace ExcelNumberFormat
         /// <summary>The hour: h, hh or [h]. In an elapsed time, only [h].</summary>
         Hour = 8,
 
-        /// <summary>The minute: m or mm after an hour or before a second, or [m]. In an elapsed time, also an m after a second.</summary>
+        /// <summary>The minute: m or mm after an hour or before a second, or [m]. In an elapsed time, also an m after a second. An m directly after [m] is the month.</summary>
         Minute = 16,
 
         /// <summary>The second: s, ss, [s], or a fraction of a second such as .00.</summary>
