@@ -3,7 +3,7 @@
 namespace ExcelNumberFormat
 {
     /// <summary>
-    /// The month and era names of a Hijri date.
+    /// The month names of a Hijri date.
     /// </summary>
     internal class HijriNames
     {
@@ -27,23 +27,14 @@ namespace ExcelNumberFormat
                 "شوال",
                 "ذو القعدة",
                 "ذو الحجة"
-            },
-            "بعد الهجرة",
-            "هـ");
-
-        // The Hijri calendar has one era, HijriCalendar.HijriEra. netstandard1.0 has no HijriCalendar type.
-        private const int HijriEra = 1;
+            });
 
         private readonly string[] monthNames;
-        private readonly string eraName;
-        private readonly string abbreviatedEraName;
         private readonly DateTimeFormatInfo format;
 
-        private HijriNames(string[] monthNames, string eraName, string abbreviatedEraName)
+        private HijriNames(string[] monthNames)
         {
             this.monthNames = monthNames;
-            this.eraName = eraName;
-            this.abbreviatedEraName = abbreviatedEraName;
         }
 
         private HijriNames(DateTimeFormatInfo format)
@@ -62,18 +53,6 @@ namespace ExcelNumberFormat
         public string GetAbbreviatedMonthName(int month)
         {
             return format != null ? format.GetAbbreviatedMonthName(month) : monthNames[month - 1];
-        }
-
-        /// <summary>The era name, printed by "ggg".</summary>
-        public string GetEraName()
-        {
-            return format != null ? format.GetEraName(HijriEra) : eraName;
-        }
-
-        /// <summary>The short era name, printed by "g" and "gg".</summary>
-        public string GetAbbreviatedEraName()
-        {
-            return format != null ? format.GetAbbreviatedEraName(HijriEra) : abbreviatedEraName;
         }
 
         /// <summary>

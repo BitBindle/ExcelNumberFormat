@@ -38,7 +38,7 @@ namespace ExcelNumberFormat
         private static readonly object NoCulture = new object();
 
         /// <summary>
-        /// The month and era names of the Hijri calendar of <see cref="Culture"/>, kept by the formatter. Null until the formatter looks them up.
+        /// The month names of the Hijri calendar of <see cref="Culture"/>, kept by the formatter. Null until the formatter looks them up.
         /// </summary>
         internal object HijriNames { get; set; }
 

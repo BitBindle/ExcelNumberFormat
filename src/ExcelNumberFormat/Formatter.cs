@@ -16,6 +16,9 @@ namespace ExcelNumberFormat
         private const int JapaneseCalendar = 3;
         private const int KoreanCalendar = 5;
         private const int ThaiCalendar = 7;
+        private const int LebaneseCalendar = 10; // CAL_GREGORIAN_ARABIC
+
+        private const string ThaiDay = "วัน";
 
         static public string Format(object value, string formatString, CultureInfo culture, bool isDate1904)
         {
@@ -637,12 +640,13 @@ namespace ExcelNumberFormat
                 isHijri = false;
             }
 
-            // Only month names and eras need the names of the Hijri calendar, so find them only for these codes
+            // Only month names need the names of the Hijri calendar, so find them only for these codes
             HijriNames hijriNames = null;
 
-            // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era
+            // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era.
+            // The digit system of the locale code does not change the era.
             var isJapanese = node.Calendar == JapaneseCalendar;
-            var japaneseEra = isJapanese || (!isHijri && lcid != null && lcid.LocaleId == JapaneseLcid) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
+            var japaneseEra = isJapanese || (!isHijri && lcid != null && (lcid.LocaleId & 0xFFFFFF) == JapaneseLcid) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
 
             // The Korean and the Thai calendar have Gregorian months and days, but count from another year
             if (node.Calendar == KoreanCalendar)
@@ -650,8 +654,8 @@ namespace ExcelNumberFormat
             else if (node.Calendar == ThaiCalendar)
                 year += 543;
 
-            // Some calendars have month names of their own, which replace the names of the language
-            CultureInfo monthNames = null;
+            // Some calendars have month and day names of their own, which replace the names of the language
+            CultureInfo calendarNames = null;
 
             var result = new StringBuilder();
             for (var i = 0; i < tokens.Count; i++)
@@ -691,20 +695,20 @@ namespace ExcelNumberFormat
                         }
                         else if (digits >= 3 && digits <= 5)
                         {
-                            monthNames = monthNames ?? GetMonthLocale(node.Calendar)?.ResolveCulture(localeCultureResolver, culture) ?? names;
+                            calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
                         }
 
                         if (digits == 3)
                         {
-                            result.Append(hijriNames != null ? hijriNames.GetAbbreviatedMonthName(month) : monthNames.DateTimeFormat.AbbreviatedMonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetAbbreviatedMonthName(month) : GetMonthName(calendarNames.DateTimeFormat.AbbreviatedMonthNames, month, node.Calendar));
                         }
                         else if (digits == 4)
                         {
-                            result.Append(hijriNames != null ? hijriNames.GetMonthName(month) : monthNames.DateTimeFormat.MonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetMonthName(month) : GetMonthName(calendarNames.DateTimeFormat.MonthNames, month, node.Calendar));
                         }
                         else if (digits == 5)
                         {
-                            result.Append((hijriNames != null ? hijriNames.GetMonthName(month) : monthNames.DateTimeFormat.MonthNames[month - 1])[0]);
+                            result.Append((hijriNames != null ? hijriNames.GetMonthName(month) : GetMonthName(calendarNames.DateTimeFormat.MonthNames, month, node.Calendar))[0]);
                         }
                         else
                         {
@@ -718,12 +722,14 @@ namespace ExcelNumberFormat
                     if (digits == 3)
                     {
                         // Sun-Sat
-                        result.Append(names.DateTimeFormat.AbbreviatedDayNames[(int)date.DayOfWeek]);
+                        calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
+                        result.Append(calendarNames.DateTimeFormat.AbbreviatedDayNames[(int)date.DayOfWeek]);
                     }
                     else if (digits == 4)
                     {
                         // Sunday-Saturday
-                        result.Append(names.DateTimeFormat.DayNames[(int)date.DayOfWeek]);
+                        calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
+                        result.Append(GetDayName(calendarNames.DateTimeFormat.DayNames, date.DayOfWeek, node.Calendar));
                     }
                     else
                     {
@@ -749,11 +755,11 @@ namespace ExcelNumberFormat
                 }
                 else if (token[0] == 'e')
                 {
-                    // Other locales print the four digit year
+                    // Other locales print the four digit year. Excel shows the Gregorian year also for the calendars 5 and 7.
                     if (japaneseEra != null)
                         result.Append((date.Year - japaneseEra.StartYear + 1).ToString("D" + (Token.IsExponent(token) ? 1 : Math.Min(token.Length, 2))));
                     else
-                        result.Append(year.ToString("D4"));
+                        result.Append(date.Year.ToString("D4"));
 
                     // "e-" and "e+" are exponents in a number, but an era year and a literal in a date
                     if (Token.IsExponent(token))
@@ -762,12 +768,8 @@ namespace ExcelNumberFormat
                 else if (token.StartsWith("g", StringComparison.OrdinalIgnoreCase))
                 {
                     var digits = token.Length;
-                    if (isHijri)
-                    {
-                        hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver);
-                        result.Append(digits < 3 ? hijriNames.GetAbbreviatedEraName() : hijriNames.GetEraName());
-                    }
-                    else
+                    // Excel shows no era for the calendars 4 to 7. An earlier branch shows the Japanese era. No Excel result is known for the other calendars.
+                    if (node.Calendar < 4 || node.Calendar > ThaiCalendar)
                     {
                         var era = culture.DateTimeFormat.Calendar.GetEra(date.AdjustedDateTime);
                         result.Append(digits < 3 ? culture.DateTimeFormat.GetAbbreviatedEraName(era) : culture.DateTimeFormat.GetEraName(era));
@@ -825,14 +827,48 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
-        // The calendars with month names of their own. Excel shows these names also if the locale code has the language 409.
-        // For the calendars 9, 10 and 11, only the name of September is verified with Excel. The language for the other names follows from it.
+        // The calendars with month and day names of their own. Excel shows these names also if the locale code has the language 409.
         private static readonly WindowsLanguageCodeIdentifier FrenchLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x40C };
         private static readonly WindowsLanguageCodeIdentifier ArabicLebanonLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x3001 };
         private static readonly WindowsLanguageCodeIdentifier ArabicEgyptLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0xC01 };
         private static readonly WindowsLanguageCodeIdentifier ThaiLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x41E };
 
-        private static WindowsLanguageCodeIdentifier GetMonthLocale(int calendar)
+        /// <summary>
+        /// True if the library shows the dates or the names of the calendar. Such a calendar of a locale code replaces the codes B1 and B2.
+        /// </summary>
+        internal static bool IsKnownCalendar(int calendar)
+        {
+            switch (calendar)
+            {
+                case GregorianCalendar:
+                case JapaneseCalendar:
+                case KoreanCalendar:
+                case HijriCalendar:
+                    return true;
+                default:
+                    return GetCalendarLocale(calendar) != null;
+            }
+        }
+
+        private static CultureInfo GetCalendarNames(int calendar, CultureInfo names, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
+        {
+            return GetCalendarLocale(calendar)?.ResolveCulture(localeCultureResolver, culture) ?? names;
+        }
+
+        private static string GetMonthName(string[] monthNames, int month, int calendar)
+        {
+            // Excel shows a no-break space in the month names of Lebanon, and .NET gives a space
+            return calendar == LebaneseCalendar ? monthNames[month - 1].Replace(' ', '\u00A0') : monthNames[month - 1];
+        }
+
+        private static string GetDayName(string[] dayNames, DayOfWeek dayOfWeek, int calendar)
+        {
+            // The Thai day names of .NET start with the word for "day". Excel shows them without this word.
+            var name = dayNames[(int)dayOfWeek];
+            return calendar == ThaiCalendar && name.StartsWith(ThaiDay, StringComparison.Ordinal) ? name.Substring(ThaiDay.Length) : name;
+        }
+
+        private static WindowsLanguageCodeIdentifier GetCalendarLocale(int calendar)
         {
             switch (calendar)
             {
@@ -840,7 +876,7 @@ namespace ExcelNumberFormat
                     return ThaiLocale;
                 case 9: // CAL_GREGORIAN_ME_FRENCH
                     return FrenchLocale;
-                case 10: // CAL_GREGORIAN_ARABIC
+                case LebaneseCalendar:
                     return ArabicLebanonLocale;
                 case 11: // CAL_GREGORIAN_XLIT_ENGLISH
                     return ArabicEgyptLocale;
@@ -899,7 +935,7 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// The month and era names of the Hijri calendar of the language. If the language has no Hijri calendar,
+        /// The month names of the Hijri calendar of the language. If the language has no Hijri calendar,
         /// the Arabic names, from the resolver of the call or else from the built-in table.
         /// </summary>
         private static HijriNames GetHijriNames(CultureInfo names, WindowsLanguageCodeIdentifier lcid, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
