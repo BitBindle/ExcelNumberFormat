@@ -3,6 +3,7 @@ using NUnit.Framework;
 
 namespace ExcelNumberFormat.Tests
 {
+    // Excel has no NaN or infinity in a cell, so these are the texts of the library, not of Excel
     [TestFixture]
     public class NonFiniteTests
     {
@@ -17,6 +18,13 @@ namespace ExcelNumberFormat.Tests
         [TestCase(1e300, "yyyy-mm-dd", "1E+300")]
         [TestCase(double.NaN, "0.00E+00", "NaN")]
         [TestCase(double.PositiveInfinity, "0.00E+00", "Infinity")]
+        [TestCase(double.NaN, "0.00%", "NaN")]
+        [TestCase(double.NaN, "00000;@", "NaN")]
+        [TestCase(double.NegativeInfinity, "#,##0.00", "-Infinity")]
+        [TestCase(double.NegativeInfinity, "#,##0;(#,##0)", "-Infinity")]
+        [TestCase(double.NegativeInfinity, "0;-0;@", "-Infinity")]
+        [TestCase(double.NegativeInfinity, "0.00E+00;-0.00E+00", "-Infinity")]
+        [TestCase(double.NegativeInfinity, "# ?/?;-# ?/?", "-Infinity")]
         [TestCase(double.NaN, "# ?/?", "NaN")]
         [TestCase(double.NegativeInfinity, "# ?/?", "-Infinity")]
         [TestCase(double.PositiveInfinity, "[h]:mm", "Infinity")]

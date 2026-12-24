@@ -96,6 +96,10 @@ namespace ExcelNumberFormat.Tests
             // With fewer than four sections, the section that contains @ formats text
             Assert.AreEqual("Blue/5", Color("[Red]0;[Blue]@", "text"));
             Assert.IsNull(Color("[Red]0;[Blue]-0", "text"));
+
+            // Excel does not apply the text section to a number. No Excel result for the color is known, so it follows from the section.
+            Assert.AreEqual("Red/3", Color("[Red]0;[Blue]@", -1));
+            Assert.IsNull(Color("[Blue]@", 1));
         }
 
         [TestMethod]

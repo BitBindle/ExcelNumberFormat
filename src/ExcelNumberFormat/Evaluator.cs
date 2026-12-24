@@ -6,6 +6,12 @@ namespace ExcelNumberFormat
 {
     internal static class Evaluator
     {
+        private static readonly Section GeneralSection = new Section()
+        {
+            Type = SectionType.General,
+            GeneralTextDateDurationParts = new List<string> { "General" }
+        };
+
         public static Section GetSection(List<Section> sections, object value)
         {
             // Standard format has up to 4 sections:
@@ -44,11 +50,16 @@ namespace ExcelNumberFormat
         {
             foreach (var section in sections)
             {
-                if (section.Type == SectionType.Text && section.GeneralTextDateDurationParts.Contains("@"))
+                if (IsTextSectionWithPlaceholder(section))
                     return section;
             }
 
             return null;
+        }
+
+        private static bool IsTextSectionWithPlaceholder(Section section)
+        {
+            return section.Type == SectionType.Text && section.GeneralTextDateDurationParts.Contains("@");
         }
 
         public static Section GetFirstSection(List<Section> sections, SectionType type)
@@ -66,9 +77,20 @@ namespace ExcelNumberFormat
             // - There is 1 section, or
             // - There are 2 sections, and the value is 0 or positive, or
             // - There are >2 sections, and the value is positive
-            if (sections.Count < 1)
+            // The number of sections does not include a last section with "@".
+            var count = sections.Count;
+            if (count < 1)
             {
                 return null;
+            }
+
+            // A last section with "@" is only for text: Excel shows -1.5 with "0;@" as -2.
+            // A number without another section shows as General: Excel shows 1 with "\"Name: \"@" as 1.
+            if (IsTextSectionWithPlaceholder(sections[count - 1]))
+            {
+                count--;
+                if (count == 0)
+                    return GeneralSection;
             }
 
             var section0 = sections[0];
@@ -80,12 +102,12 @@ namespace ExcelNumberFormat
                     return section0;
                 }
             }
-            else if (sections.Count == 1 || (sections.Count == 2 && value >= 0) || (sections.Count >= 2 && value > 0))
+            else if (count == 1 || (count == 2 && value >= 0) || (count >= 2 && value > 0))
             {
                 return section0;
             }
 
-            if (sections.Count < 2)
+            if (count < 2)
             {
                 return null;
             }
@@ -103,7 +125,7 @@ namespace ExcelNumberFormat
                     return section1;
                 }
             }
-            else if (value < 0 || (sections.Count == 2 && section0.Condition != null))
+            else if (value < 0 || (count == 2 && section0.Condition != null))
             {
                 return section1;
             }
@@ -111,7 +133,7 @@ namespace ExcelNumberFormat
             // Second condition didnt match, or was positive. The following 
             // sections cannot have conditions, always fall back to the third 
             // section (for zero formatting) if specified.
-            if (sections.Count < 3)
+            if (count < 3)
             {
                 return null;
             }
