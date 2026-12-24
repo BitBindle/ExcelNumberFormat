@@ -170,6 +170,22 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("ก", Format(Date, "[$-70409]mmmmm"));
         }
 
+        // The first list has the short names of ICU 78, and the second list has the names of older versions.
+        // Excel 16 for Windows shows "พ." for Wednesday. The other six texts are not verified with Excel.
+        [TestCase("อาทิตย์ จันทร์ อังคาร พุธ พฤหัส ศุกร์ เสาร์")]
+        [TestCase("อา. จ. อ. พ. พฤ. ศ. ส.")]
+        public void TestShortThaiDayNamesWithEachVersionOfIcu(string shortNames)
+        {
+            var thai = (CultureInfo)new CultureInfo("th-TH").Clone();
+            thai.DateTimeFormat.AbbreviatedDayNames = shortNames.Split(' ');
+            var expected = "อา. จ. อ. พ. พฤ. ศ. ส.".Split(' ');
+            var format = new NumberFormat("[$-70409]ddd");
+
+            // 2026-09-20 is a Sunday
+            for (var day = 0; day < 7; day++)
+                Assert.AreEqual(expected[day], format.Format(new DateTime(2026, 9, 20 + day), CultureInfo.InvariantCulture, false, (id, name, culture) => id == 0x41E ? thai : null));
+        }
+
         [Test]
         public void TestNamesFromTheResolver()
         {
