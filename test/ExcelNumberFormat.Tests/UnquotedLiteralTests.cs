@@ -5,11 +5,13 @@ using TestMethod = NUnit.Framework.TestAttribute;
 
 // Excel shows these characters without quotation marks: $ + ( : ^ ' { < = - / ) ! & ~ } > and space.
 // https://support.microsoft.com/en-us/excel/review-guidelines-for-customizing-a-number-format
-// The degree sign and the yen sign are not in that list. Their sources:
+// The degree sign, the yen sign and the vertical bar are not in that list. Their sources:
 // - The TEXT function page shows =TEXT(123456,"##0° 00' 00''") as 12° 34' 56'' (Custom - Latitude/Longitude).
 //   https://support.microsoft.com/en-us/office/text-function-20d5ac4d-7b94-49fd-bb38-93d29371225c
 // - Excel cached "before ¥12.30" for "before "¥#.00 and 12.3 in the Apache POI test file NumberFormatTests.xlsx.
 //   https://github.com/apache/poi/blob/trunk/test-data/spreadsheet/NumberFormatTests.xlsx
+// - Excel also cached results for number sections with "|" in that file, for example |?.?| in the rows 107 and 113.
+//   The POI test files have no "|" in a date or a text section. The parser accepts it there, as it accepts the other literals.
 
 namespace ExcelNumberFormat.Tests
 {
@@ -17,7 +19,7 @@ namespace ExcelNumberFormat.Tests
     public class UnquotedLiteralTests
     {
         // The "/" is not in this list, because it makes a fraction in a number section.
-        private static readonly string[] Literals = { "$", "+", "(", ":", "^", "'", "{", "<", "=", "-", ")", "!", "&", "~", "}", ">", " ", "°", "¥" };
+        private static readonly string[] Literals = { "$", "+", "(", ":", "^", "'", "{", "<", "=", "-", ")", "!", "&", "~", "}", ">", " ", "°", "¥", "|" };
 
         void Test(object value, string format, string expected)
         {
