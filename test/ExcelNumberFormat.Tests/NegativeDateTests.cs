@@ -28,6 +28,7 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestSmallestDateOfThe1900DateSystem()
         {
+            // The day 0 is January 0, 1900. Weekday1900Tests has more tests of this day.
             Assert.AreEqual("1900-01-00 0:00", Format(0, "yyyy-mm-dd h:mm"));
 
             // The value rounds to zero seconds. The text is not verified with Excel.
@@ -37,7 +38,7 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestNegativeNumberInThe1904DateSystem()
         {
-            // The 1904 date system keeps its text, which is not verified with Excel
+            // The rule does not apply to the 1904 date system. The text is not verified with Excel.
             Assert.AreEqual("1903-12-31", Format(-1, "yyyy-mm-dd", true));
         }
 

@@ -66,6 +66,7 @@ namespace ExcelNumberFormat.Tests
             }
 
             Assert.AreEqual("-1.5", Format(-1.5, "[$-F400][h]:mm:ss", culture));
+            Assert.AreEqual("-1.12:00:00", Format(new TimeSpan(-1, -12, 0, 0), "[$-F400][h]:mm:ss", culture));
             Assert.AreEqual("NaN", Format(double.NaN, "[$-F400][h]:mm:ss", culture));
             Assert.AreEqual("20000000.5", Format(20000000.5, "[$-F400][h]:mm:ss", culture));
         }

@@ -33,7 +33,7 @@ namespace ExcelNumberFormat
             else
             {
                 // TryConvert gives no internal dates before 30/12/1899, because Excel has no negative dates in this date system
-                // internal dates on 30/12 19899 should add two days, but subtract a day post to get the real date
+                // internal dates on 30/12 1899 should add two days, but subtract a day post to get the real date
                 // internal dates before 28/2/1900 should add one day to get the real date
                 // internal dates on 28/2 1900 should use the same date, but add a day post to get the real date
 
@@ -253,6 +253,7 @@ namespace ExcelNumberFormat
         {
             // NaN, infinity and serials outside the DateTime range have no date.
             // In the 1900 date system, a negative number has no date: Excel gives #VALUE! for =TEXT(-1.5,"yyyy-mm-dd").
+            // A format with a time rounds the value first, so a value that rounds to 0 has a date.
             if (double.IsNaN(value) || Math.Abs(value) > 1e7 || (value < 0 && !isDate1904))
             {
                 result = null;
