@@ -26,6 +26,13 @@ namespace ExcelNumberFormat
 
         static public string Format(object value, Section node, CultureInfo culture, bool isDate1904, LocaleCultureResolver localeCultureResolver)
         {
+            // NaN and infinity have no digits to lay out. The text has the sign of the value, also in a section that hides the sign.
+            if (value is double number && (double.IsNaN(number) || double.IsInfinity(number)) &&
+                (node.Type == SectionType.Number || node.Type == SectionType.Exponential || node.Type == SectionType.Fraction))
+            {
+                return number.ToString(culture);
+            }
+
             switch (node.Type)
             {
                 case SectionType.Number:
@@ -1082,10 +1089,6 @@ namespace ExcelNumberFormat
 
         static string FormatExponential(double value, Section format, CultureInfo culture)
         {
-            // NaN and infinity have no digits to lay out
-            if (double.IsNaN(value) || double.IsInfinity(value))
-                return value.ToString(culture);
-
             // The application shall display a number to the right of 
             // the "E" symbol that corresponds to the number of places that 
             // the decimal point was moved. 
