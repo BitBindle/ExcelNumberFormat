@@ -54,12 +54,12 @@ namespace ExcelNumberFormat
                     var durationValue = RoundSubSeconds(value, durationDigits);
                     if (durationValue is TimeSpan ts)
                     {
-                        return FormatTimeSpan(ts, node.GeneralTextDateDurationParts, culture);
+                        return FormatTimeSpan(ts, node, culture);
                     }
                     else
                     {
                         var d = Convert.ToDouble(durationValue);
-                        return FormatTimeSpan(RoundedDaysToTimeSpan(d, durationDigits), node.GeneralTextDateDurationParts, culture);
+                        return FormatTimeSpan(RoundedDaysToTimeSpan(d, durationDigits), node, culture);
                     }
 
                 case SectionType.General:
@@ -478,51 +478,57 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
-        private static string FormatTimeSpan(TimeSpan timeSpan, List<string> tokens, CultureInfo culture)
+        private static string FormatTimeSpan(TimeSpan timeSpan, Section node, CultureInfo culture)
         {
-            // NOTE/TODO: assumes there is exactly one [hh], [mm] or [ss] using the integer part of TimeSpan.TotalXXX when formatting.
-            // The timeSpan input is then truncated to the remainder fraction, which is used to format mm and/or ss.
             var result = new StringBuilder();
-            for (var i = 0; i < tokens.Count; i++)
-            {
-                var token = tokens[i];
 
-                if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
+            // Excel shows one minus sign at the start of the text, also before a literal. The codes show no sign.
+            if (timeSpan.Ticks < 0 && !HidesSign(node))
+                result.Append("-");
+
+            // Each code in brackets takes its whole units from the remaining time. [h]:[mm] shows the minutes after the hours.
+            var remainingTicks = timeSpan.Ticks;
+
+            // The values of the codes without brackets. Excel shows the elapsed time for h after [h] and for s after [s].
+            // No Excel result is known for m after [m]. It follows the same rule.
+            long? hours = null;
+            long minutes = Math.Abs(timeSpan.Minutes);
+            long seconds = Math.Abs(timeSpan.Seconds);
+
+            foreach (var token in node.GeneralTextDateDurationParts)
+            {
+                if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                 {
-                    var value = timeSpan.Minutes;
-                    var digits = token.Length;
-                    result.Append(value.ToString("D" + digits));
+                    hours = TakeUnits(ref remainingTicks, TimeSpan.TicksPerHour);
+                    AppendPadded(hours.Value, token.Length - 2, result);
+                }
+                else if (token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
+                {
+                    minutes = TakeUnits(ref remainingTicks, TimeSpan.TicksPerMinute);
+                    AppendPadded(minutes, token.Length - 2, result);
+                }
+                else if (token.StartsWith("[s", StringComparison.OrdinalIgnoreCase))
+                {
+                    seconds = TakeUnits(ref remainingTicks, TimeSpan.TicksPerSecond);
+                    minutes = 0; // The elapsed seconds include the minutes
+                    AppendPadded(seconds, token.Length - 2, result);
+                }
+                else if (hours.HasValue && token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
+                {
+                    AppendPadded(hours.Value, token.Length, result);
+                }
+                else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
+                {
+                    AppendPadded(minutes, token.Length, result);
                 }
                 else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
                 {
                     // RoundSubSeconds already rounded the value to the displayed digits
-                    var value = timeSpan.Seconds;
-                    var digits = token.Length;
-                    result.Append(value.ToString("D" + digits));
+                    AppendPadded(seconds, token.Length, result);
                 }
-                else if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
+                else if (token.StartsWith(".0"))
                 {
-                    var value = (long)timeSpan.TotalHours;
-                    var digits = token.Length - 2;
-                    result.Append(value.ToString("D" + digits));
-                    timeSpan = new TimeSpan(0, 0, Math.Abs(timeSpan.Minutes), Math.Abs(timeSpan.Seconds), Math.Abs(timeSpan.Milliseconds));
-                }
-                else if (token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
-                {
-                    var value = (long)timeSpan.TotalMinutes;
-                    var digits = token.Length - 2;
-                    result.Append(value.ToString("D" + digits));
-                    timeSpan = new TimeSpan(0, 0, 0, Math.Abs(timeSpan.Seconds), Math.Abs(timeSpan.Milliseconds));
-                }
-                else if (token.StartsWith("[s", StringComparison.OrdinalIgnoreCase))
-                {
-                    var value = (long)timeSpan.TotalSeconds;
-                    var digits = token.Length - 2;
-                    result.Append(value.ToString("D" + digits));
-                    timeSpan = new TimeSpan(0, 0, 0, 0, Math.Abs(timeSpan.Milliseconds));
-                }
-                else if (token.StartsWith(".0")) {
-                    result.Append(FormatSubSeconds(timeSpan.Milliseconds, token.Length - 1, culture));
+                    result.Append(FormatSubSeconds(Math.Abs(timeSpan.Milliseconds), token.Length - 1, culture));
                 }
                 else
                 {
@@ -531,6 +537,18 @@ namespace ExcelNumberFormat
             }
 
             return result.ToString();
+        }
+
+        private static long TakeUnits(ref long ticks, long ticksPerUnit)
+        {
+            var units = Math.Abs(ticks / ticksPerUnit);
+            ticks %= ticksPerUnit;
+            return units;
+        }
+
+        private static void AppendPadded(long value, int digits, StringBuilder result)
+        {
+            result.Append(value.ToString("D" + digits, CultureInfo.InvariantCulture));
         }
 
         private static string FormatDate(ExcelDateTime date, List<string> tokens, CultureInfo culture, WindowsLanguageCodeIdentifier lcid, bool isHijri, LocaleCultureResolver localeCultureResolver)
@@ -819,7 +837,7 @@ namespace ExcelNumberFormat
                 var token = tokens[i];
                 if (section.Type == SectionType.Duration)
                 {
-                    // FormatTimeSpan shows only these codes. It shows d, y and a plain h as literal text.
+                    // FormatTimeSpan shows only these codes. It shows d and y as literal text, and also an h without [h] before it.
                     if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                         parts |= DateTimeParts.Hour;
                     else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase) || token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
@@ -896,13 +914,15 @@ namespace ExcelNumberFormat
 
         // Hide sign under certain conditions and section index
         // A first or second section with a condition hides the sign only when no positive value meets the condition.
+        static bool HidesSign(Section node)
+        {
+            return (node.Condition != null && node.SectionIndex <= 1) ? !node.Condition.CanMatchPositive() : node.SectionIndex == 1;
+        }
+
         static double ToDoubleHidingSign(object value, Section node, CultureInfo culture)
         {
             var number = Convert.ToDouble(value, culture);
-            if ((node.Condition != null && node.SectionIndex <= 1) ? !node.Condition.CanMatchPositive() : node.SectionIndex == 1)
-                number = Math.Abs(number);
-
-            return number;
+            return HidesSign(node) ? Math.Abs(number) : number;
         }
 
         static string FormatNumber(double value, DecimalSection format, CultureInfo culture)
