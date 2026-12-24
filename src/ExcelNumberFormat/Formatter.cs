@@ -40,6 +40,13 @@ namespace ExcelNumberFormat
                 return number.ToString(culture);
             }
 
+            // Excel shows a negative date of the 1904 date system as a minus sign and the date of the positive number
+            if (isDate1904 && (node.Type == SectionType.Date || node.Type == SectionType.Duration) && IsNegativeNumber(value))
+            {
+                var text = Format(Math.Abs(Convert.ToDouble(value)), node, culture, isDate1904, localeCultureResolver);
+                return HidesSign(node) ? text : "-" + text;
+            }
+
             switch (node.Type)
             {
                 case SectionType.Number:
@@ -65,7 +72,13 @@ namespace ExcelNumberFormat
 
                 case SectionType.Duration:
                     if (node.Lcid != null && node.Lcid.IsLongSystemTime)
-                        return FormatLongSystemTime(value is TimeSpan elapsed ? (object)elapsed.TotalDays : value, culture, isDate1904);
+                    {
+                        // The number of days has the sign rules of a number
+                        if (value is TimeSpan elapsed)
+                            return Format(elapsed.TotalDays, node, culture, isDate1904, localeCultureResolver);
+
+                        return FormatLongSystemTime(value, culture, isDate1904);
+                    }
 
                     var durationDigits = GetFractionDigits(node.GeneralTextDateDurationParts);
                     var durationValue = RoundSubSeconds(value, durationDigits);
@@ -94,6 +107,11 @@ namespace ExcelNumberFormat
                 default:
                     throw new InvalidOperationException("Unknown number format section");
             }
+        }
+
+        private static bool IsNegativeNumber(object value)
+        {
+            return (value is double doubleValue && doubleValue < 0) || (value is int intValue && intValue < 0) || (value is short shortValue && shortValue < 0);
         }
 
         /// <summary>
