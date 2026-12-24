@@ -85,7 +85,7 @@ A locale code can also select these calendars and digits. The full month names a
 - Formats values with relevant constants from CultureInfo.
 - A locale code such as `[$-407]` selects the language of the month names, day names and AM/PM designators. A language tag, such as `[$-de-DE]`, has the same effect. Excel also writes a tag, such as `[$-en-US,1]`, in the formatCode16 attribute. numfmt also reads POSIX names, such as `[$-de_DE.utf8]` or `[$-de@euro]`, and the library reads them as tags. A code such as `[$-de]` is a locale id and a tag; the tag gives the culture if the id does not. Only the locale id 0x411 without a calendar value, such as `[$-411]`, and the calendar value 3 select the Japanese era. `[$-x-sysdate]` and `[$-x-systime]` stay unknown codes. The separators always come from the CultureInfo. If the language of the locale code is not known, or for a locale id on netstandard1.0, the names also come from the CultureInfo. On netstandard1.0, an unknown tag can give the names of the invariant culture.
 - Supports DateTime, TimeSpan and numeric values for date and duration formats.
-- Supports both 1900- and 1904-based numeric datetimes (Excel on Mac uses 1904-based dates).
+- Supports both 1900- and 1904-based numeric datetimes (Excel on Mac uses 1904-based dates). A negative number in a date format shows a minus sign and the date of the positive number in the 1904 system. In the 1900 system, it has no date and shows as text.
 - Targets net20 and netstandard1.0 for max compatibility.
 
 ## Formatting .NET types
