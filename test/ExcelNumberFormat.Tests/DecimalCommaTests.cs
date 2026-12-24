@@ -42,7 +42,8 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestCommaBeforeTheDecimalSeparatorDividesOnly()
         {
-            // Excel 16 for Windows gives these results of =TEXT(1234567.891, format), with the thousand separator of the computer
+            // Excel 16 for Windows gives these results of =TEXT(1234567.891, format).
+            // The computer has the thousand separator ’, and the invariant culture has a comma.
             Assert.AreEqual("1234.6", Format(1234567.891, "#,.#"));
             Assert.AreEqual("1,234.6", Format(1234567.891, "#,##0,.0"));
         }
