@@ -57,8 +57,7 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestValuesOutsideTheDateRange()
         {
-            // The same text as the date code hh:mm:ss: a negative value shows its time of day,
-            // and a value that is not a date shows as a number
+            // The same text as the date code hh:mm:ss: a value that is not a date shows as a number
             var culture = WithLongTime("HH:mm:ss");
             foreach (var value in new[] { -1.5, double.NaN, 20000000.5 })
             {
@@ -66,7 +65,7 @@ namespace ExcelNumberFormat.Tests
                 Assert.AreEqual(Format(value, "hh:mm:ss", culture), Format(value, @"[$-F400]h:mm:ss\ AM/PM", culture));
             }
 
-            Assert.AreEqual("12:00:00", Format(-1.5, "[$-F400][h]:mm:ss", culture));
+            Assert.AreEqual("-1.5", Format(-1.5, "[$-F400][h]:mm:ss", culture));
             Assert.AreEqual("NaN", Format(double.NaN, "[$-F400][h]:mm:ss", culture));
             Assert.AreEqual("20000000.5", Format(20000000.5, "[$-F400][h]:mm:ss", culture));
         }

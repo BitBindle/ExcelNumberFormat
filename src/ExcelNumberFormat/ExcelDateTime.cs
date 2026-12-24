@@ -32,19 +32,13 @@ namespace ExcelNumberFormat
             }
             else
             {
-                // internal dates before 30/12/1899 should add two days to get the real date
+                // TryConvert gives no internal dates before 30/12/1899, because Excel has no negative dates in this date system
                 // internal dates on 30/12 19899 should add two days, but subtract a day post to get the real date
                 // internal dates before 28/2/1900 should add one day to get the real date
                 // internal dates on 28/2 1900 should use the same date, but add a day post to get the real date
 
                 var internalDateTime = new DateTime(DoubleDateToTicks(numericDate), DateTimeKind.Unspecified);
-                if (internalDateTime < Excel1900ZeroethMinDate)
-                {
-                    AdjustDaysPost = 0;
-                    AdjustedDateTime = internalDateTime.AddDays(2);
-                }
-
-                else if (internalDateTime < Excel1900ZeroethMaxDate)
+                if (internalDateTime < Excel1900ZeroethMaxDate)
                 {
                     AdjustDaysPost = -1;
                     AdjustedDateTime = internalDateTime.AddDays(2);
@@ -69,14 +63,12 @@ namespace ExcelNumberFormat
 
                 // Excel counts 29/2 1900, so before 1/3 1900 its weekday is one day before the weekday of the real date.
                 // The internal date has the weekday of Excel: 0 is a Saturday and 1 is a Sunday.
-                // Internal dates before 30/12/1899 are not Excel dates, and keep the weekday of the real date.
-                DayOfWeek = internalDateTime < Excel1900ZeroethMinDate ? AdjustedDateTime.DayOfWeek : internalDateTime.DayOfWeek;
+                DayOfWeek = internalDateTime.DayOfWeek;
             }
         }
 
         static DateTime Excel1900LeapMinDate = new DateTime(1900, 2, 28);
         static DateTime Excel1900LeapMaxDate = new DateTime(1900, 3, 1);
-        static DateTime Excel1900ZeroethMinDate = new DateTime(1899, 12, 30);
         static DateTime Excel1900ZeroethMaxDate = new DateTime(1899, 12, 31);
 
         /// <summary>
@@ -242,28 +234,12 @@ namespace ExcelNumberFormat
         public static bool TryConvert(object value, bool isDate1904, CultureInfo culture, out ExcelDateTime result)
         {
             if (value is double doubleValue)
-            {
-                // NaN, infinity and serials outside the DateTime range have no date
-                if (double.IsNaN(doubleValue) || Math.Abs(doubleValue) > 1e7)
-                {
-                    result = null;
-                    return false;
-                }
-
-                result = new ExcelDateTime(doubleValue, isDate1904);
-                return true;
-            }
+                return TryConvert(doubleValue, isDate1904, out result);
             if (value is int intValue)
-            {
-                result = new ExcelDateTime(intValue, isDate1904);
-                return true;
-            }
+                return TryConvert((double)intValue, isDate1904, out result);
             if (value is short shortValue)
-            {
-                result = new ExcelDateTime(shortValue, isDate1904);
-                return true;
-            }
-            else if (value is DateTime dateTimeValue)
+                return TryConvert((double)shortValue, isDate1904, out result);
+            if (value is DateTime dateTimeValue)
             {
                 result = new ExcelDateTime(dateTimeValue);
                 return true;
@@ -271,6 +247,20 @@ namespace ExcelNumberFormat
 
             result = null;
             return false;
+        }
+
+        private static bool TryConvert(double value, bool isDate1904, out ExcelDateTime result)
+        {
+            // NaN, infinity and serials outside the DateTime range have no date.
+            // In the 1900 date system, a negative number has no date: Excel gives #VALUE! for =TEXT(-1.5,"yyyy-mm-dd").
+            if (double.IsNaN(value) || Math.Abs(value) > 1e7 || (value < 0 && !isDate1904))
+            {
+                result = null;
+                return false;
+            }
+
+            result = new ExcelDateTime(value, isDate1904);
+            return true;
         }
 
         // From DateTime class to enable OADate in PCL
