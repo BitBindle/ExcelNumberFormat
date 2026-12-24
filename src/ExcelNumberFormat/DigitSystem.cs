@@ -123,7 +123,7 @@ namespace ExcelNumberFormat
         /// </summary>
         public void ReplaceDatePart(StringBuilder text, int start)
         {
-            if (units != null && FindNumber(text, start, out var first, out var length) && length == 2)
+            if (units != null && FindNumber(text, start, out var first, out var length) && length == 2 && text[first] != '0')
                 ReplaceNumber(text, first, length, hasOneBeforeTenInDate);
 
             Replace(text, start);
@@ -135,14 +135,24 @@ namespace ExcelNumberFormat
         /// </summary>
         public void ReplaceCount(StringBuilder text, int start)
         {
-            if (units != null && FindNumber(text, start, out var first, out var length) && length >= 2)
-                ReplaceNumber(text, first, length, hasOneBeforeUnit);
+            if (units != null && FindNumber(text, start, out var first, out var length))
+            {
+                // The code [hhh] can show zeros at the start. Excel shows 036 as 〇三十六.
+                while (length > 1 && text[first] == '0')
+                {
+                    first++;
+                    length--;
+                }
+
+                if (length > 1)
+                    ReplaceNumber(text, first, length, hasOneBeforeUnit);
+            }
 
             Replace(text, start);
         }
 
         /// <summary>
-        /// Finds the first number of the text. False if the text has none, or if the number starts with a zero, as the code [hh] can show it.
+        /// Finds the first number of the text. False if the text has none.
         /// </summary>
         private static bool FindNumber(StringBuilder text, int start, out int first, out int length)
         {
@@ -154,7 +164,7 @@ namespace ExcelNumberFormat
             while (first + length < text.Length && IsDigit(text[first + length]))
                 length++;
 
-            return length > 0 && text[first] != '0';
+            return length > 0;
         }
 
         /// <summary>
@@ -189,10 +199,10 @@ namespace ExcelNumberFormat
                 }
 
                 // Each four digits form a group with one character for ten thousand or hundred million.
-                // The zeros at the end of a group show no zero: 101234 is 一十万一千二百三十四.
-                if (power % 4 == 0 && !isGroupEmpty)
+                // Only the zeros at the start of a group show a zero: 100001 is 一十万○一, and 101234 is 一十万一千二百三十四.
+                if (power % 4 == 0)
                 {
-                    if (power > 0)
+                    if (power > 0 && !isGroupEmpty)
                         number.Append(units[2 + power / 4]);
                     isGroupEmpty = true;
                     isZeroSkipped = false;

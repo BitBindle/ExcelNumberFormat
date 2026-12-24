@@ -491,9 +491,11 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("一", Format(46037, "[$-40409]mmmmm"));
             Assert.AreEqual("5786", Format(46037, "[$-80409]B2yyyy"));
             Assert.AreEqual("23/09/2026", Format(46288, "[$-150000]B1dd/mm/yyyy"));
-            Assert.AreEqual("11/04/1448", Format(46288, "[$-150000]B2dd/mm/yyyy"));
-            Assert.AreEqual("11/04/1448", Format(46288, "[$-20000]B2dd/mm/yyyy"));
-            Assert.AreEqual("11/04/1448", Format(46288, "[$-D0000]B2dd/mm/yyyy"));
+            Assert.AreEqual("23/09/2026", Format(46288, "[$-150000]B2dd/mm/yyyy"));
+            Assert.AreEqual("23/09/2026", Format(46288, "[$-20000]B2dd/mm/yyyy"));
+
+            // Excel 16 for Windows shows 2026-09-23 for [$-D0000]B2yyyy-mm-dd
+            Assert.AreEqual("23/09/2026", Format(46288, "[$-D0000]B2dd/mm/yyyy"));
 
             // Excel shows 1448-04-12 without the calendar code
             Assert.AreEqual("12/04/1448", Format(46288, "[$-1170000]B2dd/mm/yyyy;@"));

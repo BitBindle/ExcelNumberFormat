@@ -6,7 +6,6 @@ namespace ExcelNumberFormat.Tests
     /// <summary>
     /// Excel 16 for Windows gives these texts for =TEXT(serial, format), in the 1900 date system.
     /// Each entry is a serial, "=" and the text of Excel. The library shows a value for which Excel gives #VALUE! as text.
-    /// For the Hebrew calendar, the results from 2300-03-01 to the end of that year are not here. Excel shows them one day later than the library.
     /// </summary>
     [TestFixture]
     public class CalendarDateTests
@@ -241,6 +240,31 @@ namespace ExcelNumberFormat.Tests
             "64975=1501-01-06 64976=1501-01-07 64977=1501-01-08 48214=1453-09-19 49211=1456-07-11 50208=1459-05-04 51205=1462-02-26 52202=1464-12-20 " +
             "53199=1467-10-12 54196=1470-08-05 55193=1473-05-28 56190=1476-03-21 57187=1479-01-14 58184=1481-11-07 59181=1484-08-29 60178=1487-06-22 " +
             "61175=1490-04-15 62172=1493-02-08 63169=1495-12-01 64166=1498-09-24 65163=1501-07-17")]
+        [TestCase("[$-80409]yyyy-mm-dd",
+            "146161=6060-06-18 146190=6060-07-18 146219=6060-08-17 146248=6060-09-17 146277=6060-10-16 146306=6060-11-16 146335=6060-12-15 146364=6061-01-15 " +
+            "146393=6061-02-14 146422=6061-03-13 146451=6061-04-12 146144=6060-05-30 146157=6060-06-13 146158=6060-06-15 146264=6060-10-03 146463=6061-04-24 " +
+            "146464=6061-04-24 182668=6160-05-25 182681=6160-06-08 182683=6160-06-10 182789=6160-09-28 182988=6161-04-19 182989=6161-04-19 219193=6260-05-19 " +
+            "219206=6260-06-02 219207=6260-06-04 219313=6260-09-22 219512=6261-04-13 219513=6261-04-13 255717=6360-06-14 255730=6360-06-27 255731=6360-06-29 " +
+            "255837=6360-10-17 256036=6361-04-09 256037=6361-04-09 292241=6460-06-09 292254=6460-06-22 292255=6460-06-24 292361=6460-10-12 292560=6461-04-03 " +
+            "292561=6461-04-03 328765=6560-06-04 328778=6560-06-17 328780=6560-06-19 328886=6560-10-07 329085=6561-04-29 329086=6561-04-29 365290=6660-06-02 " +
+            "365303=6660-06-15 365304=6660-06-17 365410=6660-10-05 365609=6661-04-26 365610=6661-04-27 401814=6760-05-28 401827=6760-06-11 401828=6760-06-13 " +
+            "401934=6760-10-01 402133=6761-04-22 402134=6761-04-23 438338=6860-05-22 438351=6860-06-05 438352=6860-06-07 438458=6860-09-25 438657=6861-04-16 " +
+            "438658=6861-04-17 511387=7060-06-11 511400=7060-06-24 511401=7060-06-26 511507=7060-10-14 511706=7061-04-07 511707=7061-04-08 1132299=8760-05-28 " +
+            "1132312=8760-06-11 1132313=8760-06-13 1132419=8760-10-01 1132618=8761-04-23 1132619=8761-04-23 2921987=13660-06-15 2922000=13660-06-28 2922001=13660-06-30 " +
+            "2922107=13660-10-18 2922306=13661-04-10 2922307=13661-04-11 2958100=13759-04-12 2958101=13759-04-13 2958252=13759-09-17 2958351=13759-12-27 2958352=13759-12-28 " +
+            "2958353=13759-12-29 2958354=13760-01-01 2958355=13760-01-02 2958356=13760-01-03 2958388=13760-02-05 2958435=13760-03-22")]
+        [TestCase("[$-60409]yyyy-mm-dd",
+            "49204=1456-07-04 49211=1456-07-11 49218=1456-07-18 49380=1457-01-03 49390=1457-01-13 49004=1455-12-11 49033=1456-01-10 49062=1456-02-09 " +
+            "49091=1456-03-09 49120=1456-04-08 49149=1456-05-08 49178=1456-06-07 49207=1456-07-07 49236=1456-08-06 49265=1456-09-06 49294=1456-10-05 " +
+            "49323=1456-11-05 49352=1456-12-04 49381=1457-01-04 49410=1457-02-03")]
+        [TestCase("B2yyyy-mm-dd",
+            "49204=1456-07-04 49211=1456-07-11 49218=1456-07-18 49380=1457-01-03 49390=1457-01-13 49004=1455-12-11 49033=1456-01-10 49062=1456-02-09 " +
+            "49091=1456-03-09 49120=1456-04-08 49149=1456-05-08 49178=1456-06-07 49207=1456-07-07 49236=1456-08-06 49265=1456-09-06 49294=1456-10-05 " +
+            "49323=1456-11-05 49352=1456-12-04 49381=1457-01-04 49410=1457-02-03")]
+        [TestCase("[$-170409]yyyy-mm-dd",
+            "49204=1456-07-04 49211=1456-07-11 49218=1456-07-18 49380=1457-01-03 49390=1457-01-13 49004=1455-12-11 49033=1456-01-10 49062=1456-02-09 " +
+            "49091=1456-03-09 49120=1456-04-08 49149=1456-05-08 49178=1456-06-07 49207=1456-07-07 49236=1456-08-06 49265=1456-09-06 49294=1456-10-05 " +
+            "49323=1456-11-05 49352=1456-12-04 49381=1457-01-04 49410=1457-02-03")]
         public void TestDates(string code, string dates)
         {
             var format = new NumberFormat(code);
@@ -255,23 +279,24 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestTimeOfADayWithoutADate()
         {
-            // Excel gives #VALUE! for =TEXT(60,"[$-60409]yyyy-mm-dd"), because the Gregorian calendar has no February 29, 1900.
-            // A time does not need the date. The texts of these times are not verified with Excel.
-            Assert.AreEqual("12:00", new NumberFormat("[$-60409]h:mm").Format(60.5, CultureInfo.InvariantCulture));
-            Assert.AreEqual("1452", new NumberFormat("[$-60409][h]").Format(60.5, CultureInfo.InvariantCulture));
-            foreach (var code in new[] { "[$-60409]m", "[$-60409]dddd", "[$-60409]e", "[$-60409]yy h:mm", "B2d", "[$-60409][h] d" })
+            // The Gregorian calendar has no February 29, 1900. Excel gives #VALUE! for each of these formats, also for a time.
+            foreach (var code in new[] { "[$-60409]h:mm", "[$-60409]dddd", "[$-60409]yy h:mm", "B2d" })
                 Assert.AreEqual("60.5", new NumberFormat(code).Format(60.5, CultureInfo.InvariantCulture), code);
 
-            // A calendar with Gregorian dates keeps the day
-            Assert.AreEqual("1900-02-29", new NumberFormat("[$-140409]yyyy-mm-dd").Format(60, CultureInfo.InvariantCulture));
+            // An elapsed time does not need the date
+            Assert.AreEqual("1452", new NumberFormat("[$-60409][h]").Format(60.5, CultureInfo.InvariantCulture));
+
+            // These two texts are not verified with Excel
+            Assert.AreEqual("60.5", new NumberFormat("[$-60409][h] d").Format(60.5, CultureInfo.InvariantCulture));
+            Assert.AreEqual("1900-02-29", new NumberFormat("[$-150409]yyyy-mm-dd").Format(60, CultureInfo.InvariantCulture));
         }
 
         [Test]
-        public void TestLimitsThatAreNotVerifiedWithExcel()
+        public void TestLastHebrewDate()
         {
-            // Excel gives #VALUE! for 9999-12-31 in the Hebrew calendar. The library has no date from the Hebrew new year of 9999.
-            Assert.AreEqual("13759-12-29", new NumberFormat("[$-80409]yyyy-mm-dd").Format(new System.DateTime(9999, 9, 10), CultureInfo.InvariantCulture));
-            Assert.AreEqual(new System.DateTime(9999, 9, 11).ToString(CultureInfo.InvariantCulture), new NumberFormat("[$-80409]yyyy-mm-dd").Format(new System.DateTime(9999, 9, 11), CultureInfo.InvariantCulture));
+            // Excel shows 13760-03-22 for 9999-12-01 and gives #VALUE! for 9999-12-31. The text for 9999-12-30 is not verified with Excel.
+            Assert.AreEqual("13760-04-21", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958464, CultureInfo.InvariantCulture));
+            Assert.AreEqual("2958465.5", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958465.5, CultureInfo.InvariantCulture));
         }
     }
 }

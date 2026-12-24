@@ -9,7 +9,7 @@ using TestMethod = NUnit.Framework.TestAttribute;
 // SheetJS SSF 0.11.2 reads the two codes so (parse_date_code, the argument b2).
 // A locale code such as [$-060401] gives the calendar in the third byte. The value is a Windows calendar id,
 // and 6 is CAL_HIJRI: https://learn.microsoft.com/en-us/windows/win32/intl/calendar-identifiers
-// The Hijri calendar of Windows is the tabular calendar of HijriCalendar, so the expected dates are the dates of HijriCalendar.
+// The Hijri calendar of Excel is the tabular calendar of HijriCalendar, but the year 15 of each 30 years is long, not the year 16.
 // LibreOffice 26.2 uses another algorithm. It shows 46288.5625 with [$-060401]dd/mm/yyyy as 12/04/1448, one day later.
 
 namespace ExcelNumberFormat.Tests
@@ -52,8 +52,8 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("23/09/2026", Format(Date, "[$-0401]B2dd/mm/yyyy", en));
             Assert.AreEqual("23/09/2026", Format(Date, "[$-0409]B2dd/mm/yyyy", en));
 
-            // A code with only a digit system has no language. The text is not verified with Excel.
-            Assert.AreEqual("١١/٠٤/١٤٤٨", Format(Date, "[$-2000000]B2dd/mm/yyyy", en));
+            // Excel 16 for Windows also shows a Gregorian date for a code with only a digit system
+            Assert.AreEqual("٢٣/٠٩/٢٠٢٦", Format(Date, "[$-2000000]B2dd/mm/yyyy", en));
         }
 
         [TestMethod]
@@ -72,8 +72,8 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "B2mmmm", new CultureInfo("ar-EG")));
             Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "[$-60000]mmmm", en));
 
-            // The id 0x400 is the language of the user, so it names no language. The text is not verified with Excel.
-            Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "[$-400]B2mmmm", en));
+            // The id 0x400 is the language of the user. Excel 16 for Windows shows a Gregorian month in this language for [$-400]B2mmmm.
+            Assert.AreEqual("September", Format(Date, "[$-400]B2mmmm", en));
 
             // Another language with a Hijri calendar has the names of its culture
             var persian = new CultureInfo("fa-IR");
@@ -114,13 +114,21 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestDatesOfEachDay()
         {
-            // The dates of HijriCalendar with no adjustment, for each day from 1/3/1900 to 31/12/9999
+            // The dates of HijriCalendar with no adjustment, for each day from 1/3/1900 to 31/12/9999.
+            // In Excel, the year 15 of each 30 years has the day 30/12, and the year 16 starts one day later. CalendarDateTests has its results for the years 1455 and 1456.
             var hijri = new HijriCalendar { HijriAdjustment = 0 };
             var format = new NumberFormat("B2yyyy-mm-dd");
             for (var serial = 61; serial <= 2958465; serial++)
             {
                 var date = new DateTime(1899, 12, 30).AddDays(serial);
-                var expected = hijri.GetYear(date).ToString("D4") + "-" + hijri.GetMonth(date).ToString("D2") + "-" + hijri.GetDayOfMonth(date).ToString("D2");
+                var addedDay = 0;
+                if (hijri.GetYear(date) % 30 == 16)
+                {
+                    date = date.AddDays(-1);
+                    addedDay = hijri.GetYear(date) % 30 == 15 ? 1 : 0;
+                }
+
+                var expected = hijri.GetYear(date).ToString("D4") + "-" + hijri.GetMonth(date).ToString("D2") + "-" + (hijri.GetDayOfMonth(date) + addedDay).ToString("D2");
                 var actual = format.Format(serial, CultureInfo.InvariantCulture);
                 if (actual != expected)
                     Assert.AreEqual(expected, actual, "serial " + serial);

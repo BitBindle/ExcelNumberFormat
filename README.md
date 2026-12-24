@@ -37,7 +37,7 @@ Console.WriteLine(format.Format(44995, CultureInfo.InvariantCulture, false, (loc
 NumberFormat.DefaultLocaleCultureResolver = (localeId, localeName, culture) => localeId == 0x407 ? myGermanCulture : culture;
 ```
 
-A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. A language or a known calendar value in the locale code replaces `B1` and `B2`. For example, `[$-409]B2yyyy` shows the Gregorian year, as in Excel.
+A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. `B1` and `B2` have no effect together with a locale code. For example, `[$-409]B2yyyy` and `[$-2000000]B2yyyy` show the Gregorian year, as in Excel.
 
 The library finds the Hijri month and day names in this order:
 
@@ -69,12 +69,12 @@ A locale code can also select these calendars and digits. The names, the dates a
 
 - The value is the third byte of the locale code, which is hexadecimal: `[$-160409]` has the calendar value 22.
 - Excel repeats its tables, and the library does the same. Lunar dates from 1960-01-28 to 2050-12-31 are dates of the calendar, except in the months 6 and 7 of the Chinese year 1989. Hebrew dates up to 2238-11-07 are dates of the calendar. Other dates are the dates of Excel, not of the calendar.
-- From March 2300 to the end of that year, the library shows Hebrew dates one day before those of Excel.
-- February 29, 1900 has no date in the calendars 6, 8, 14 to 19, 22 and 23. The library shows the value as text, and Excel gives `#VALUE!`.
-- The code `e` shows the year of the calendar for these calendars, and the year of the era for the value 3. For the other values, it shows the Gregorian year.
+- February 29, 1900 has no date in the calendars 6, 8, 14 to 19, 22 and 23. December 31, 9999 has no date in the calendar 8. The library shows the value as text, and Excel gives `#VALUE!`.
+- The code `e` shows the year of the calendar for the values 6, 8, 14 to 19, 22 and 23, and the year of the era for the value 3. For the other values, it shows the Gregorian year.
 - A calendar value shows no era for `g`, `gg` and `ggg`, except the value 3.
 - For the values 4, 7 and 9 to 12, the library gets the names as it gets the names of a locale code.
-- With the language of the calendar, the names are in that language: `[$-8040D]` (Hebrew), `[$-160429]` (Persian) and `[$-100439]` (Hindi).
+- With the language of the calendar, the names are in that language: `[$-8040D]` (Hebrew), `[$-160429]` (Persian) and `[$-100439]` (Hindi). The value 22 has Persian names for each language except English. Excel results exist for German and Persian.
+- Without a language in the locale code, the values 8, 16 and 22 have the names of the `CultureInfo` of the call.
 - The digit systems 2 to 19 and 29 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`.
 - The digit systems 27, 28, 30 and 31 show Chinese or Japanese digits. In a date or a time, a number from 10 to 99 has a character for ten: `[$-1B000000]d` shows `二十三`. An elapsed time and General also have the characters for hundred, thousand and so on: `[$-1B000000]General` shows 123 as `百二十三`. The digit system 30 shows 10 as `十` in a date or a time of day, and as `一十` in an elapsed time and General.
 - The digits of quoted text do not change.
