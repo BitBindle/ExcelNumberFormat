@@ -61,7 +61,7 @@ namespace ExcelNumberFormat
         /// Such a comma is between two placeholders, or between the decimal separator and a placeholder.
         /// The commas directly after the last placeholder of <paramref name="beforeDecimal"/> divide the value and do not count.
         /// </summary>
-        static bool HasThousandSeparator(List<string> beforeDecimal, List<string> afterDecimal)
+        internal static bool HasThousandSeparator(List<string> beforeDecimal, List<string> afterDecimal)
         {
             return
                 (beforeDecimal != null && HasCommaBeforeLastPlaceholder(beforeDecimal, beforeDecimal.FindIndex(Token.IsPlaceholder) + 1)) ||

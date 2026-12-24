@@ -12,7 +12,14 @@ namespace ExcelNumberFormat
 
         public string ExponentialToken { get; set; }
 
+        /// <summary>
+        /// Gets or sets the literals between the exponent symbol and the first placeholder of the exponent.
+        /// </summary>
+        public List<string> PowerPrefix { get; set; }
+
         public List<string> Power { get; set; }
+
+        public bool ThousandSeparator { get; set; }
 
         public static bool TryParse(List<string> tokens, out ExponentialSection format)
         {
@@ -36,13 +43,19 @@ namespace ExcelNumberFormat
                 return false;
             }
 
+            var powerPosition = tokens.FindIndex(position, Token.IsPlaceholder);
+            if (powerPosition < 0)
+                powerPosition = tokens.Count;
+
             format = new ExponentialSection()
             {
                 BeforeDecimal = beforeDecimal,
                 DecimalSeparator = decimalSeparator,
                 AfterDecimal = afterDecimal,
                 ExponentialToken = exponentialToken,
-                Power = tokens.GetRange(position, tokens.Count - position)
+                PowerPrefix = tokens.GetRange(position, powerPosition - position),
+                Power = tokens.GetRange(powerPosition, tokens.Count - powerPosition),
+                ThousandSeparator = DecimalSection.HasThousandSeparator(beforeDecimal, null)
             };
 
             return true;

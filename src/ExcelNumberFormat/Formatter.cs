@@ -1109,9 +1109,16 @@ namespace ExcelNumberFormat
             }
 
             var result = new StringBuilder();
-            FormatNumber(mantissa, format.Exponential.BeforeDecimal, format.Exponential.DecimalSeparator, format.Exponential.AfterDecimal, false, culture, result);
+
+            // Excel shows the value 0 with a 0 for each placeholder before the decimal separator: "####.####" shows 0000.
+            var beforeDecimal = value == 0 ? ReplacePlaceholdersWithZero(format.Exponential.BeforeDecimal) : format.Exponential.BeforeDecimal;
+            FormatNumber(mantissa, beforeDecimal, format.Exponential.DecimalSeparator, format.Exponential.AfterDecimal, format.Exponential.ThousandSeparator, culture, result);
 
             result.Append(format.Exponential.ExponentialToken[0]);
+
+            // The sign is directly before the placeholders of the exponent, after a literal
+            foreach (var token in format.Exponential.PowerPrefix)
+                FormatLiteral(token, result);
 
             if (format.Exponential.ExponentialToken[1] == '+' && exponent >= 0)
             {
@@ -1122,8 +1129,20 @@ namespace ExcelNumberFormat
                 result.Append("-");
             }
 
-            FormatThousands(Math.Abs(exponent).ToString(CultureInfo.InvariantCulture), false, false, format.Exponential.Power, culture, result);
+            FormatThousands(Math.Abs(exponent).ToString(CultureInfo.InvariantCulture), false, true, format.Exponential.Power, culture, result);
             return result.ToString();
+        }
+
+        static List<string> ReplacePlaceholdersWithZero(List<string> tokens)
+        {
+            if (tokens == null)
+                return null;
+
+            var result = new List<string>(tokens.Count);
+            foreach (var token in tokens)
+                result.Add(Token.IsPlaceholder(token) ? "0" : token);
+
+            return result;
         }
 
         static string FormatFraction(double value, Section format, CultureInfo culture)
