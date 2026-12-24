@@ -1075,6 +1075,8 @@ namespace ExcelNumberFormat
             }
 
             var exponent = 0;
+
+            // A percent sign in a scientific section is only text. Excel 2008 for Mac does not multiply by 100 for it.
             var mantissa = value;
             var step = Math.Max(baseDigits, 1);
             var afterDecimalDigits = format.Exponential.AfterDecimal != null ? GetDigitCount(format.Exponential.AfterDecimal) : 0;

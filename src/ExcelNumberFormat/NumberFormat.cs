@@ -69,6 +69,7 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Gets a value indicating whether a section of the format shows numbers as a percentage: a number, fraction or scientific section has a % outside quotes.
+        /// A scientific section shows the % but does not multiply the value by 100.
         /// </summary>
         public bool IsPercentFormat { get; }
 
