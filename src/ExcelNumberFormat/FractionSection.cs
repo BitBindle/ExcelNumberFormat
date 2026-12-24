@@ -8,6 +8,11 @@ namespace ExcelNumberFormat
     {
         public List<string> IntegerPart { get; set; }
 
+        /// <summary>
+        /// Gets or sets the literals between the last placeholder of the integer part and the numerator.
+        /// </summary>
+        public List<string> IntegerSuffix { get; set; }
+
         public List<string> Numerator { get; set; }
 
         public List<string> DenominatorPrefix { get; set; }
@@ -43,7 +48,7 @@ namespace ExcelNumberFormat
                 return false;
             }
 
-            GetNumerator(numeratorParts, out var integerPart, out var numeratorPart);
+            GetNumerator(numeratorParts, out var integerPart, out var integerSuffix, out var numeratorPart);
 
             if (!TryGetDenominator(denominatorParts, out var denominatorPrefix, out var denominatorPart, out var denominatorConstant, out var denominatorSuffix, out var fractionSuffix))
             {
@@ -54,6 +59,7 @@ namespace ExcelNumberFormat
             format = new FractionSection()
             {
                 IntegerPart = integerPart,
+                IntegerSuffix = integerSuffix,
                 Numerator = numeratorPart,
                 DenominatorPrefix = denominatorPrefix,
                 Denominator = denominatorPart,
@@ -65,7 +71,7 @@ namespace ExcelNumberFormat
             return true;
         }
 
-        static void GetNumerator(List<string> tokens, out List<string> integerPart, out List<string> numeratorPart)
+        static void GetNumerator(List<string> tokens, out List<string> integerPart, out List<string> integerSuffix, out List<string> numeratorPart)
         {
             var hasPlaceholder = false;
             var hasSpace = false;
@@ -99,12 +105,15 @@ namespace ExcelNumberFormat
 
             if (hasIntegerPart)
             {
-                integerPart = tokens.GetRange(0, numeratorIndex);
+                // The loop stops at the last placeholder of the integer part
+                integerPart = tokens.GetRange(0, index + 1);
+                integerSuffix = tokens.GetRange(index + 1, numeratorIndex - index - 1);
                 numeratorPart = tokens.GetRange(numeratorIndex, tokens.Count - numeratorIndex);
             }
             else
             {
                 integerPart = null;
+                integerSuffix = null;
                 numeratorPart = tokens;
             }
         }
