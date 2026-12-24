@@ -37,12 +37,12 @@ Console.WriteLine(format.Format(44995, CultureInfo.InvariantCulture, false, (loc
 NumberFormat.DefaultLocaleCultureResolver = (localeId, localeName, culture) => localeId == 0x407 ? myGermanCulture : culture;
 ```
 
-A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. The month and era names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So a language without a Hijri calendar shows the same names on each runtime, also with invariant globalization.
+A date section with the calendar code `B2`, or with the calendar value 6 of a locale code such as `[$-060401]`, shows the Hijri date. A calendar value of the locale code replaces `B1` and `B2`. The month names come from the Hijri calendar of the culture, as its calendar or as one of its optional calendars. If the culture has no Hijri calendar, the library calls the resolver with 0x401 (Arabic) and no tag. If the resolver gives no culture with a Hijri calendar, the library uses its built-in Arabic names, the names of ar-SA in ICU 72. So a language without a Hijri calendar shows the same names on each runtime, also with invariant globalization.
 
-A locale code can also select these calendars and digits. The years, the digits, and the names of September are verified with Excel 16 for Windows.
+A locale code can also select these calendars and digits. The texts are verified with Excel 16 for Windows.
 
-- The calendar value 3 shows the year of the Japanese era. The value 5 shows the Korean year, and the value 7 the Thai year.
-- The calendar values 7, 9, 10 and 11 show Thai, French, Arabic (Lebanon) and Arabic (Egypt) month names. The library gets these names as it gets the names of a locale code.
+- The calendar value 3 shows the year of the Japanese era. The value 5 shows the Korean year, and the value 7 the Thai year. For the values 5 and 7, `e` shows the Gregorian year.
+- The calendar values 7, 9, 10 and 11 show Thai, French, Arabic (Lebanon) and Arabic (Egypt) month and day names. The library gets these names as it gets the names of a locale code.
 - The digit systems 2 to 19 and 29 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`. The digits of quoted text do not change.
 
 Except the value 6 for the Hijri calendar, the other calendar values and digit systems have no effect.

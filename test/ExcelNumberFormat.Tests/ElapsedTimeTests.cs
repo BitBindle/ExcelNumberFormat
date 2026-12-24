@@ -55,23 +55,61 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(expected, Format(value, format));
         }
 
-        [Test]
-        public void TestMinutesWithoutBrackets()
+        // Excel 16 for Windows gives these results of =TEXT(3.14159, format). The value is January 3, 1900.
+        [TestCase("[h] d", "75 3")]
+        [TestCase("[h] yyyy", "75 1900")]
+        [TestCase("[h] dddd", "75 Tuesday")]
+        [TestCase("[m] m", "4523 1")]
+        [TestCase("[m] mm", "4523 01")]
+        [TestCase("[m] mmmm", "4523 January")]
+        [TestCase("[m] m:ss", "4523 1:53")]
+        [TestCase("[m] m m", "4523 1 1")]
+        [TestCase("[h] m", "75 23")]
+        [TestCase("[h] h:mm", "75 75:23")]
+        public void TestDateCodesInAnElapsedTime(string format, string expected)
         {
-            // Excel 16 for Windows gives the first text for =TEXT(3.14159,"[m] m"). The value is January 3, 1900, so 1 is the month.
-            Assert.AreEqual("4523 1", Format(3.14159, "[m] m"));
-            Assert.AreEqual(DateTimeParts.Minute | DateTimeParts.Month, new NumberFormat("[m] m").DateTimeParts);
+            Assert.AreEqual(expected, Format(3.14159, format));
+        }
 
-            // The next texts are not verified with Excel. The month codes are those of a date, and an m before a second is a minute.
-            Assert.AreEqual("4523 Januar", Format(3.14159, "[$-407][m] mmmm"));
-            Assert.AreEqual("4523 1/Jan", Format(3.14159, "[m] m/mmm"));
-            Assert.AreEqual("4523 4523", Format(3.14159, "[$-F800][m] m"));
-            Assert.AreEqual("44640 01", Format(TimeSpan.FromDays(31), "[m] mm"));
-            Assert.AreEqual("4523 4523:53", Format(3.14159, "[m] m:s"));
-            Assert.AreEqual("4523 4523 53", Format(3.14159, "[m] m [s]"));
+        [Test]
+        public void TestDatePartsOfDateCodesInAnElapsedTime()
+        {
+            Assert.AreEqual(DateTimeParts.Minute | DateTimeParts.Month | DateTimeParts.Second, new NumberFormat("[m] m:ss").DateTimeParts);
+            Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Minute, new NumberFormat("[h] m").DateTimeParts);
+        }
 
-            // Excel 16 for Windows gives "53 77581" for "[s] m". No rule for this text is known, so the text is that of LibreOffice.
+        [Test]
+        public void TestOtherMinuteAndMonthCodes()
+        {
+            // Excel 16 for Windows also shows 3 for d and 1 for m. For [h] after them it shows 1293, and no rule for that number is known.
+            Assert.AreEqual("3 75", Format(3.14159, "d [h]"));
+            Assert.AreEqual("1 75", Format(3.14159, "m [h]"));
+
+            // For "[s] m", Excel 16 for Windows gives "53 77581". No rule for this text is known, so the text is that of LibreOffice.
             Assert.AreEqual("271433 0", Format(3.14159, "[s] m"));
+
+            // These texts are not verified with Excel
+            Assert.AreEqual("4523 Januar", Format(3.14159, "[$-407][m] mmmm"));
+            Assert.AreEqual("4523 1", Format(3.14159, "[$-F800][m] m"));
+            Assert.AreEqual("23 271433", Format(3.14159, "m [s]"));
+            Assert.AreEqual("23:53 4523", Format(3.14159, "m:ss [m]"));
+        }
+
+        [Test]
+        public void TestDateSeparatorInAnElapsedTime()
+        {
+            // The separator is that of the culture, as in a date. The text is not verified with Excel.
+            Assert.AreEqual("75 3.1.1900", new NumberFormat("[h] d/m/yyyy").Format(3.14159, new CultureInfo("de-DE")));
+        }
+
+        [TestCase("h mmm", "3 Jan")]
+        [TestCase("mmmm ss", "January 53")]
+        [TestCase("[h] mmmm", "75 January")]
+        [TestCase("[s] mmm", "271433 Jan")]
+        public void TestMonthNameNextToATimeCode(string format, string expected)
+        {
+            // Only m and mm can be a minute: ECMA-376 Part 1, 18.8.31. The texts are not verified with Excel.
+            Assert.AreEqual(expected, Format(3.14159, format));
         }
 
         [Test]

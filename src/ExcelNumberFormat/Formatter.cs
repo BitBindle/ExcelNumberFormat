@@ -16,6 +16,9 @@ namespace ExcelNumberFormat
         private const int JapaneseCalendar = 3;
         private const int KoreanCalendar = 5;
         private const int ThaiCalendar = 7;
+        private const int LebaneseCalendar = 10; // CAL_GREGORIAN_ARABIC
+
+        private const string ThaiDay = "วัน";
 
         static public string Format(object value, string formatString, CultureInfo culture, bool isDate1904)
         {
@@ -46,6 +49,9 @@ namespace ExcelNumberFormat
                     var dateValue = dateDigits > 0 || ShowsTime(node) ? RoundSubSeconds(value, dateDigits) : value;
                     if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
                     {
+                        if (node.Lcid != null && node.Lcid.IsLongSystemDate)
+                            return excelDateTime.ToString(culture.DateTimeFormat.LongDatePattern, culture);
+
                         return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, node, culture, localeCultureResolver);
                     }
                     else
@@ -116,8 +122,7 @@ namespace ExcelNumberFormat
                 if (token.StartsWith("h", StringComparison.OrdinalIgnoreCase) || token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
                     return true;
 
-                // m is the minute after an hour or before a second, as in FormatDate
-                if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase) && (LookBackDatePart(tokens, i - 1, "h") || LookAheadDatePart(tokens, i + 1, "s")))
+                if (IsMinute(tokens, i))
                     return true;
             }
 
@@ -509,9 +514,7 @@ namespace ExcelNumberFormat
             long minutes = Math.Abs(timeSpan.Minutes);
             long seconds = Math.Abs(timeSpan.Seconds);
 
-            // [$-F800] replaces a whole date with the long date of the system, so it gives no month
-            var isLongSystemDate = node.Lcid != null && node.Lcid.IsLongSystemDate;
-
+            ExcelDateTime date = null;
             var tokens = node.GeneralTextDateDurationParts;
             for (var i = 0; i < tokens.Count; i++)
             {
@@ -524,8 +527,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
                 {
-                    minutes = TakeUnits(ref remainingTicks, TimeSpan.TicksPerMinute);
-                    AppendPadded(minutes, token.Length - 2, result);
+                    AppendPadded(TakeUnits(ref remainingTicks, TimeSpan.TicksPerMinute), token.Length - 2, result);
                 }
                 else if (token.StartsWith("[s", StringComparison.OrdinalIgnoreCase))
                 {
@@ -537,10 +539,10 @@ namespace ExcelNumberFormat
                 {
                     AppendPadded(hours.Value, token.Length, result);
                 }
-                else if (!isLongSystemDate && IsMonthInDuration(tokens, i))
+                else if (token == "/" || IsDateInDuration(tokens, i))
                 {
-                    // The codes show no sign, so the month is that of the positive time
-                    if (!ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out var date))
+                    // The codes show no sign, so the date is that of the positive time
+                    if (date == null && !ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out date))
                         throw new FormatException("Unexpected date value");
 
                     result.Append(FormatDate(date, new List<string> { token }, node, culture, localeCultureResolver));
@@ -572,20 +574,22 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// An m after [m] is the month of the date: Excel shows 3.14159 with "[m] m" as 4523 1.
-        /// No Excel result is known for an m between [m] and a second. It stays a minute, as in a date.
+        /// Codes for a day, a month or a year show the date of an elapsed time: Excel shows 3.14159 with "[h] d" as 75 3.
+        /// An m or mm is a minute after an hour or a second, or before a second. After [m], it is always the month.
         /// </summary>
-        private static bool IsMonthInDuration(List<string> tokens, int index)
+        private static bool IsDateInDuration(List<string> tokens, int index)
         {
-            if (!tokens[index].StartsWith("m", StringComparison.OrdinalIgnoreCase) || LookAheadDatePart(tokens, index + 1, "s") || LookAheadDatePart(tokens, index + 1, "[s"))
+            var token = tokens[index];
+            if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase) || token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (!token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            // Another m can be between [m] and this m
-            var previous = index - 1;
-            while (previous >= 0 && (!Token.IsDatePart(tokens[previous]) || tokens[previous].StartsWith("m", StringComparison.OrdinalIgnoreCase)))
-                previous--;
-
-            return previous >= 0 && tokens[previous].StartsWith("[m", StringComparison.OrdinalIgnoreCase);
+            return token.Length > 2 || !LookBackDatePart(tokens, index - 1, "h") && !LookBackDatePart(tokens, index - 1, "[h") &&
+                !LookBackDatePart(tokens, index - 1, "s") && !LookBackDatePart(tokens, index - 1, "[s") &&
+                (LookBackDatePart(tokens, index - 1, "[m") ||
+                    (!LookAheadDatePart(tokens, index + 1, "s") && !LookAheadDatePart(tokens, index + 1, "[s")));
         }
 
         private static long TakeUnits(ref long ticks, long ticksPerUnit)
@@ -603,11 +607,6 @@ namespace ExcelNumberFormat
         private static string FormatDate(ExcelDateTime date, List<string> tokens, Section node, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
             var lcid = node.Lcid;
-            if (lcid != null && lcid.IsLongSystemDate)
-            {
-                return date.ToString(culture.DateTimeFormat.LongDatePattern, culture);
-            }
-
             var containsAmPm = ContainsAmPm(tokens);
 
             // The locale code selects the language of the month names, day names and AM/PM designators.
@@ -629,7 +628,7 @@ namespace ExcelNumberFormat
                 isHijri = false;
             }
 
-            // Only month names and eras need the names of the Hijri calendar, so find them only for these codes
+            // Only month names need the names of the Hijri calendar, so find them only for these codes
             HijriNames hijriNames = null;
 
             // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era
@@ -642,8 +641,8 @@ namespace ExcelNumberFormat
             else if (node.Calendar == ThaiCalendar)
                 year += 543;
 
-            // Some calendars have month names of their own, which replace the names of the language
-            CultureInfo monthNames = null;
+            // Some calendars have month and day names of their own, which replace the names of the language
+            CultureInfo calendarNames = null;
 
             var result = new StringBuilder();
             for (var i = 0; i < tokens.Count; i++)
@@ -669,9 +668,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
-                    // If  "m" or "mm" code is used immediately after the "h" or "hh" code (for hours) or immediately before 
-                    // the "ss" code (for seconds), the application shall display minutes instead of the month. 
-                    if (LookBackDatePart(tokens, i - 1, "h") || LookAheadDatePart(tokens, i + 1, "s"))
+                    if (IsMinute(tokens, i))
                     {
                         var digits = token.Length;
                         result.Append(date.Minute.ToString("D" + digits));
@@ -685,20 +682,20 @@ namespace ExcelNumberFormat
                         }
                         else if (digits >= 3 && digits <= 5)
                         {
-                            monthNames = monthNames ?? GetMonthLocale(node.Calendar)?.ResolveCulture(localeCultureResolver, culture) ?? names;
+                            calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
                         }
 
                         if (digits == 3)
                         {
-                            result.Append(hijriNames != null ? hijriNames.GetAbbreviatedMonthName(month) : monthNames.DateTimeFormat.AbbreviatedMonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetAbbreviatedMonthName(month) : GetMonthName(calendarNames.DateTimeFormat.AbbreviatedMonthNames, month, node.Calendar));
                         }
                         else if (digits == 4)
                         {
-                            result.Append(hijriNames != null ? hijriNames.GetMonthName(month) : monthNames.DateTimeFormat.MonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetMonthName(month) : GetMonthName(calendarNames.DateTimeFormat.MonthNames, month, node.Calendar));
                         }
                         else if (digits == 5)
                         {
-                            result.Append((hijriNames != null ? hijriNames.GetMonthName(month) : monthNames.DateTimeFormat.MonthNames[month - 1])[0]);
+                            result.Append((hijriNames != null ? hijriNames.GetMonthName(month) : GetMonthName(calendarNames.DateTimeFormat.MonthNames, month, node.Calendar))[0]);
                         }
                         else
                         {
@@ -712,12 +709,14 @@ namespace ExcelNumberFormat
                     if (digits == 3)
                     {
                         // Sun-Sat
-                        result.Append(names.DateTimeFormat.AbbreviatedDayNames[(int)date.DayOfWeek]);
+                        calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
+                        result.Append(calendarNames.DateTimeFormat.AbbreviatedDayNames[(int)date.DayOfWeek]);
                     }
                     else if (digits == 4)
                     {
                         // Sunday-Saturday
-                        result.Append(names.DateTimeFormat.DayNames[(int)date.DayOfWeek]);
+                        calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
+                        result.Append(GetDayName(calendarNames.DateTimeFormat.DayNames, date.DayOfWeek, node.Calendar));
                     }
                     else
                     {
@@ -743,11 +742,11 @@ namespace ExcelNumberFormat
                 }
                 else if (token[0] == 'e')
                 {
-                    // Other locales print the four digit year
+                    // Other locales print the four digit year. Excel shows the Gregorian year also for the calendars 5 and 7.
                     if (japaneseEra != null)
                         result.Append((date.Year - japaneseEra.StartYear + 1).ToString("D" + (Token.IsExponent(token) ? 1 : Math.Min(token.Length, 2))));
                     else
-                        result.Append(year.ToString("D4"));
+                        result.Append(date.Year.ToString("D4"));
 
                     // "e-" and "e+" are exponents in a number, but an era year and a literal in a date
                     if (Token.IsExponent(token))
@@ -756,12 +755,8 @@ namespace ExcelNumberFormat
                 else if (token.StartsWith("g", StringComparison.OrdinalIgnoreCase))
                 {
                     var digits = token.Length;
-                    if (isHijri)
-                    {
-                        hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver);
-                        result.Append(digits < 3 ? hijriNames.GetAbbreviatedEraName() : hijriNames.GetEraName());
-                    }
-                    else
+                    // Excel shows no era for the calendars 4 to 7
+                    if (node.Calendar <= GregorianCalendar)
                     {
                         var era = culture.DateTimeFormat.Calendar.GetEra(date.AdjustedDateTime);
                         result.Append(digits < 3 ? culture.DateTimeFormat.GetAbbreviatedEraName(era) : culture.DateTimeFormat.GetEraName(era));
@@ -823,14 +818,31 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
-        // The calendars with month names of their own. Excel shows these names also if the locale code has the language 409.
-        // For the calendars 9, 10 and 11, only the name of September is verified with Excel. The language for the other names follows from it.
+        // The calendars with month and day names of their own. Excel shows these names also if the locale code has the language 409.
         private static readonly WindowsLanguageCodeIdentifier FrenchLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x40C };
         private static readonly WindowsLanguageCodeIdentifier ArabicLebanonLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x3001 };
         private static readonly WindowsLanguageCodeIdentifier ArabicEgyptLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0xC01 };
         private static readonly WindowsLanguageCodeIdentifier ThaiLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x41E };
 
-        private static WindowsLanguageCodeIdentifier GetMonthLocale(int calendar)
+        private static CultureInfo GetCalendarNames(int calendar, CultureInfo names, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
+        {
+            return GetCalendarLocale(calendar)?.ResolveCulture(localeCultureResolver, culture) ?? names;
+        }
+
+        private static string GetMonthName(string[] monthNames, int month, int calendar)
+        {
+            // Excel shows a no-break space in the month names of Lebanon, and .NET gives a space
+            return calendar == LebaneseCalendar ? monthNames[month - 1].Replace(' ', '\u00A0') : monthNames[month - 1];
+        }
+
+        private static string GetDayName(string[] dayNames, DayOfWeek dayOfWeek, int calendar)
+        {
+            // The Thai day names of .NET start with the word for "day". Excel shows them without this word.
+            var name = dayNames[(int)dayOfWeek];
+            return calendar == ThaiCalendar && name.StartsWith(ThaiDay, StringComparison.Ordinal) ? name.Substring(ThaiDay.Length) : name;
+        }
+
+        private static WindowsLanguageCodeIdentifier GetCalendarLocale(int calendar)
         {
             switch (calendar)
             {
@@ -838,7 +850,7 @@ namespace ExcelNumberFormat
                     return ThaiLocale;
                 case 9: // CAL_GREGORIAN_ME_FRENCH
                     return FrenchLocale;
-                case 10: // CAL_GREGORIAN_ARABIC
+                case LebaneseCalendar:
                     return ArabicLebanonLocale;
                 case 11: // CAL_GREGORIAN_XLIT_ENGLISH
                     return ArabicEgyptLocale;
@@ -888,7 +900,7 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// The month and era names of the Hijri calendar of the language. If the language has no Hijri calendar,
+        /// The month names of the Hijri calendar of the language. If the language has no Hijri calendar,
         /// the Arabic names, from the resolver of the call or else from the built-in table.
         /// </summary>
         private static HijriNames GetHijriNames(CultureInfo names, WindowsLanguageCodeIdentifier lcid, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
@@ -937,10 +949,14 @@ namespace ExcelNumberFormat
                 var token = tokens[i];
                 if (section.Type == SectionType.Duration)
                 {
-                    // FormatTimeSpan shows only these codes. It shows d and y as literal text, and also an h without [h] before it.
+                    // FormatTimeSpan shows only these codes. It shows e, g and an h without [h] before it as literal text.
                     if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                         parts |= DateTimeParts.Hour;
-                    else if (IsMonthInDuration(tokens, i))
+                    else if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase))
+                        parts |= DateTimeParts.Day;
+                    else if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
+                        parts |= DateTimeParts.Year;
+                    else if (IsDateInDuration(tokens, i))
                         parts |= DateTimeParts.Month;
                     else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase) || token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
                         parts |= DateTimeParts.Minute;
@@ -951,8 +967,7 @@ namespace ExcelNumberFormat
                     parts |= DateTimeParts.Year;
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Minutes after an hour or before a second, else the month
-                    if (LookBackDatePart(tokens, i - 1, "h") || LookAheadDatePart(tokens, i + 1, "s"))
+                    if (IsMinute(tokens, i))
                         parts |= DateTimeParts.Minute;
                     else
                         parts |= DateTimeParts.Month;
@@ -966,6 +981,17 @@ namespace ExcelNumberFormat
             }
 
             return parts;
+        }
+
+        /// <summary>
+        /// The code m or mm of a date is the minute directly after an hour or directly before a second: ECMA-376 Part 1, 18.8.31.
+        /// Longer codes, such as mmm, are always the month.
+        /// </summary>
+        private static bool IsMinute(List<string> tokens, int index)
+        {
+            var token = tokens[index];
+            return token.Length <= 2 && token.StartsWith("m", StringComparison.OrdinalIgnoreCase) &&
+                (LookBackDatePart(tokens, index - 1, "h") || LookAheadDatePart(tokens, index + 1, "s"));
         }
 
         private static bool LookAheadDatePart(List<string> tokens, int fromIndex, string startsWith)

@@ -44,8 +44,9 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("11/04/1448", Format(Date, "[$-060401]dd/mm/yyyy", en));
             Assert.AreEqual("23/09/2026", Format(Date, "[$-0401]dd/mm/yyyy", en));
 
-            // A calendar code of the section comes before the calendar of the locale code
-            Assert.AreEqual("23/09/2026", Format(Date, "[$-060401]B1dd/mm/yyyy", en));
+            // The calendar of the locale code comes before a calendar code of the section.
+            // Excel 16 for Windows shows the Thai year for [$-70409]B1yyyy.
+            Assert.AreEqual("11/04/1448", Format(Date, "[$-060401]B1dd/mm/yyyy", en));
             Assert.AreEqual("11/04/1448", Format(Date, "[$-0401]B2dd/mm/yyyy", en));
         }
 
@@ -102,15 +103,15 @@ namespace ExcelNumberFormat.Tests
         }
 
         [TestMethod]
-        public void TestHijriEra()
+        public void TestEraAndEraYear()
         {
-            // The era of the Hijri calendar, not the Gregorian era of the culture. Excel was not available to check the name.
-            var ar = (CultureInfo)new CultureInfo("ar-SA").Clone();
-            ar.DateTimeFormat.Calendar = new HijriCalendar();
-            var era = ar.DateTimeFormat.GetEraName(1);
-            Assert.AreEqual(era + " 1448", Format(Date, "[$-060401]ggg yyyy", new CultureInfo("en-US")));
-            Assert.AreEqual(era + " 1448", Format(Date, "B2ggg yyyy", new CultureInfo("en-US")));
-            Assert.AreEqual("AD 2026", Format(Date, "ggg yyyy", new CultureInfo("en-US")));
+            // Excel 16 for Windows shows no era for [$-60409]ggg. For the calendars 5 and 7, it shows the Gregorian year for e.
+            // The text of e with the Hijri calendar follows from that.
+            var en = new CultureInfo("en-US");
+            Assert.AreEqual(" 1448", Format(Date, "[$-060409]ggg yyyy", en));
+            Assert.AreEqual(" 1448", Format(Date, "B2g yyyy", en));
+            Assert.AreEqual("2026", Format(Date, "B2e", en));
+            Assert.AreEqual("AD 2026", Format(Date, "ggg yyyy", en));
         }
 
         [TestMethod]
@@ -135,10 +136,9 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("M4", new NumberFormat("[$-401]B2mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
             CollectionAssert.AreEqual(new[] { 0x401 }, ids);
 
-            // The abbreviated month and era names also come from the Hijri calendar of the resolved culture
+            // The abbreviated month names also come from the Hijri calendar of the resolved culture
             arabic.DateTimeFormat.AbbreviatedMonthNames = new[] { "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "" };
             Assert.AreEqual("A4", new NumberFormat("[$-409]B2mmm").Format(Date, new CultureInfo("en-US"), false, resolver));
-            Assert.AreEqual(arabic.DateTimeFormat.GetAbbreviatedEraName(1), new NumberFormat("[$-409]B2g").Format(Date, new CultureInfo("en-US"), false, resolver));
         }
 
         [TestMethod]
@@ -150,9 +150,7 @@ namespace ExcelNumberFormat.Tests
             LocaleCultureResolver none = (id, name, culture) => null;
 
             Assert.AreEqual("ربيع الآخر", new NumberFormat("B2mmmm").Format(Date, en, false, gregorian));
-            Assert.AreEqual("بعد الهجرة", new NumberFormat("B2ggg").Format(Date, en, false, gregorian));
             Assert.AreEqual("ربيع الآخر", new NumberFormat("B2mmm").Format(Date, en, false, none));
-            Assert.AreEqual("هـ", new NumberFormat("B2g").Format(Date, en, false, none));
         }
 
         [TestMethod]

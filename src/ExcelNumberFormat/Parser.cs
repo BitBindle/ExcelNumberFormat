@@ -207,7 +207,7 @@ namespace ExcelNumberFormat
                 Number = number,
                 GeneralTextDateDurationParts = generalTextDateDuration,
                 Lcid = localeIdentifier,
-                Calendar = calendar != null ? (calendar[1] == '2' ? Formatter.HijriCalendar : Formatter.GregorianCalendar) : localeIdentifier != null ? localeIdentifier.Calendar : 0,
+                Calendar = localeIdentifier != null && localeIdentifier.Calendar != 0 ? localeIdentifier.Calendar : calendar == null ? 0 : calendar[1] == '2' ? Formatter.HijriCalendar : Formatter.GregorianCalendar,
                 Digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) : null
             };
         }
