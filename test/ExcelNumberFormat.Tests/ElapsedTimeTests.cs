@@ -93,6 +93,7 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("4523 1", Format(3.14159, "[$-F800][m] m"));
             Assert.AreEqual("23 271433", Format(3.14159, "m [s]"));
             Assert.AreEqual("23:53 4523", Format(3.14159, "m:ss [m]"));
+            Assert.AreEqual("4523:53 23", Format(3.14159, "[m]:ss m"));
         }
 
         [Test]
@@ -100,6 +101,9 @@ namespace ExcelNumberFormat.Tests
         {
             // The separator is that of the culture, as in a date. The text is not verified with Excel.
             Assert.AreEqual("75 3.1.1900", new NumberFormat("[h] d/m/yyyy").Format(3.14159, new CultureInfo("de-DE")));
+
+            // A value above the largest date has no date, but the separator does not need one
+            Assert.AreEqual("72000012/0", Format(3000000.5, "[h]/[m]"));
         }
 
         [TestCase("h mmm", "3 Jan")]

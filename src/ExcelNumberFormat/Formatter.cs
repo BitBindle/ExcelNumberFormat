@@ -543,7 +543,11 @@ namespace ExcelNumberFormat
                 {
                     AppendPadded(hours.Value, token.Length, result);
                 }
-                else if (token == "/" || IsDateInDuration(tokens, i))
+                else if (token == "/")
+                {
+                    result.Append(GetDateSeparator(culture));
+                }
+                else if (IsDateInDuration(tokens, i))
                 {
                     // The codes show no sign, so the date is that of the positive time
                     if (date == null && !ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out date))
@@ -579,7 +583,8 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Codes for a day, a month or a year show the date of an elapsed time: Excel shows 3.14159 with "[h] d" as 75 3.
-        /// An m or mm is a minute after an hour or a second, or before a second. After [m], it is always the month.
+        /// An m or mm directly after [m] is the month. Else it is a minute after an hour or a second, or before a second.
+        /// Each other m is the month.
         /// </summary>
         private static bool IsDateInDuration(List<string> tokens, int index)
         {
@@ -795,11 +800,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token == "/")
                 {
-#if NETSTANDARD1_0
-                    result.Append(DateTime.MaxValue.ToString("/d", culture)[0]);
-#else
-                    result.Append(culture.DateTimeFormat.DateSeparator);
-#endif
+                    result.Append(GetDateSeparator(culture));
                 }
                 else if (token == ",")
                 {
@@ -846,6 +847,15 @@ namespace ExcelNumberFormat
                 default:
                     return null;
             }
+        }
+
+        private static string GetDateSeparator(CultureInfo culture)
+        {
+#if NETSTANDARD1_0
+            return DateTime.MaxValue.ToString("/d", culture).Substring(0, 1);
+#else
+            return culture.DateTimeFormat.DateSeparator;
+#endif
         }
 
         private static string GetAmPmDesignator(int hour, CultureInfo format)
