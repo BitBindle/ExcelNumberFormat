@@ -11,10 +11,10 @@ namespace ExcelNumberFormat
         /// <summary>The format shows no part of a date or time.</summary>
         None = 0,
 
-        /// <summary>The year: y, yy, yyyy, or the era year e.</summary>
+        /// <summary>The year: y, yy, yyyy, or the era year e. In an elapsed time, only y, yy and yyyy.</summary>
         Year = 1,
 
-        /// <summary>The month: m, mm, mmm, mmmm or mmmmm, if it is not a minute.</summary>
+        /// <summary>The month: m or mm if it is not a minute, or mmm, mmmm or mmmmm.</summary>
         Month = 2,
 
         /// <summary>The day: d or dd, or the weekday ddd or dddd.</summary>
