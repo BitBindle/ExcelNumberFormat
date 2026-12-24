@@ -25,6 +25,8 @@ namespace ExcelNumberFormat
 
         public List<string> FractionSuffix { get; set; }
 
+        public double PercentMultiplier { get; set; }
+
         static public bool TryParse(List<string> tokens, out FractionSection format)
         {
             List<string> numeratorParts = null;
@@ -65,7 +67,8 @@ namespace ExcelNumberFormat
                 Denominator = denominatorPart,
                 DenominatorConstant = denominatorConstant,
                 DenominatorSuffix = denominatorSuffix,
-                FractionSuffix = fractionSuffix
+                FractionSuffix = fractionSuffix,
+                PercentMultiplier = DecimalSection.GetPercentMultiplier(tokens)
             };
 
             return true;

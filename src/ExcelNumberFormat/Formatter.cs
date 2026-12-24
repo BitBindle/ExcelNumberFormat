@@ -1101,7 +1101,7 @@ namespace ExcelNumberFormat
 
             var exponent = 0;
 
-            // A percent sign in a scientific section is only text. Excel 2008 for Mac does not multiply by 100 for it.
+            // A percent sign in a scientific section is only text. Excel does not multiply by 100 for it.
             var mantissa = value;
             var step = Math.Max(baseDigits, 1);
             var afterDecimalDigits = format.Exponential.AfterDecimal != null ? GetDigitCount(format.Exponential.AfterDecimal) : 0;
@@ -1170,6 +1170,11 @@ namespace ExcelNumberFormat
 
         static string FormatFraction(double value, Section format, CultureInfo culture)
         {
+            // Excel multiplies by 100 for a percent sign: "# ?/?%" shows 0.005 as " 1/2%".
+            // With many percent signs, the multiplier or the result can be infinite.
+            if (value != 0)
+                value *= format.Fraction.PercentMultiplier;
+
             // NaN and infinity have no digits to lay out
             if (double.IsNaN(value) || double.IsInfinity(value))
                 return value.ToString(culture);
