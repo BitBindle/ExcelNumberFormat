@@ -45,29 +45,35 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("23/09/2026", Format(Date, "[$-0401]dd/mm/yyyy", en));
 
             // The calendar of the locale code comes before a calendar code of the section.
-            // Excel 16 for Windows shows the Thai year for [$-70409]B1yyyy. The text for the Hijri calendar follows from that and is not verified.
+            // Excel 16 for Windows shows 1448-04-11 for [$-60409]B1yyyy-mm-dd.
             Assert.AreEqual("11/04/1448", Format(Date, "[$-060401]B1dd/mm/yyyy", en));
-            Assert.AreEqual("11/04/1448", Format(Date, "[$-0401]B2dd/mm/yyyy", en));
+
+            // Excel 16 for Windows shows Gregorian month names for [$-401]B2mmmm and [$-409]B2mmmm. A calendar code has no effect with a language.
+            Assert.AreEqual("23/09/2026", Format(Date, "[$-0401]B2dd/mm/yyyy", en));
+            Assert.AreEqual("23/09/2026", Format(Date, "[$-0409]B2dd/mm/yyyy", en));
+
+            // A code with only a digit system has no language. The text is not verified with Excel.
+            Assert.AreEqual("١١/٠٤/١٤٤٨", Format(Date, "[$-2000000]B2dd/mm/yyyy", en));
         }
 
         [TestMethod]
         public void TestHijriMonthNames()
         {
             // English and Arabic have the names of Excel 16 for Windows: "[$-60409]d mmmm yyyy" and "[$-60401]d mmmm yyyy".
-            // A language without a Hijri calendar has the Arabic names. LibreOffice also shows Arabic names, but no Excel result is known for that.
+            // Excel shows the English names also for German: "[$-60407]mmmm".
             var en = new CultureInfo("en-US");
             Assert.AreEqual("11 ربيع\u00A0الثاني 1448", Format(Date, "[$-060401]d mmmm yyyy", en));
             Assert.AreEqual("11 Rabi' Thani 1448", Format(Date, "[$-060409]d mmmm yyyy", en));
-            Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "[$-060407]mmmm", en));
+            Assert.AreEqual("Rabi' Thani", Format(Date, "[$-060407]mmmm", en));
 
-            // Without a locale code, the culture of the call gives the language. The invariant culture has English names.
-            Assert.AreEqual("Rabi' Thani", Format(Date, "B2mmmm", en));
-            Assert.AreEqual("Rabi' Thani", Format(Date, "B2mmmm", CultureInfo.InvariantCulture));
+            // Without a language in a locale code, Excel shows the Arabic names for B2mmmm. The language of its computer is English.
+            Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "B2mmmm", en));
+            Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "B2mmmm", CultureInfo.InvariantCulture));
             Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "B2mmmm", new CultureInfo("ar-EG")));
-            Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "[$-ar-SA]B2mmmm", en));
+            Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "[$-60000]mmmm", en));
 
-            // The ids 0x400 and 0x800 are the languages of the user and of the system, so the culture gives the language
-            Assert.AreEqual("Rabi' Thani", Format(Date, "[$-400]B2mmmm", en));
+            // The id 0x400 is the language of the user, so it names no language. The text is not verified with Excel.
+            Assert.AreEqual("ربيع\u00A0الثاني", Format(Date, "[$-400]B2mmmm", en));
 
             // Another language with a Hijri calendar has the names of its culture
             var persian = new CultureInfo("fa-IR");
@@ -78,6 +84,7 @@ namespace ExcelNumberFormat.Tests
             }
 
             Assert.AreEqual(persian.DateTimeFormat.GetMonthName(4), Format(Date, "[$-060429]mmmm", en));
+            Assert.AreEqual(persian.DateTimeFormat.GetAbbreviatedDayName(DayOfWeek.Wednesday) + persian.DateTimeFormat.GetDayName(DayOfWeek.Wednesday), Format(Date, "[$-060429]ddd\"\"dddd", en));
 
             // The second call reads the names that the first call keeps for the locale code
             foreach (var code in new[] { "[$-060429]mmmm", "[$-060407]mmmm" })
@@ -90,11 +97,11 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestDaysThatTheGregorianCalendarDoesNotHave()
         {
-            // SheetJS SSF 0.11.2 (parse_date_code) gives these two dates of Excel for B2: 1317/8/29 for 0 and 1317/10/29 for 60.
-            // HijriCalendar gives the same dates for the next days, 1/1/1900 and 1/3/1900.
+            // Excel 16 for Windows shows 1317-08-29 for 0 and gives #VALUE! for 60 with [$-60409]yyyy-mm-dd. The library shows the value as text.
+            // SheetJS SSF 0.11.2 (parse_date_code) shows 1317/10/29 for 60 with B2.
             var en = new CultureInfo("en-US");
             Assert.AreEqual("29/8/1317", Format(0, "B2d/m/yyyy", en));
-            Assert.AreEqual("29/10/1317", Format(60, "B2d/m/yyyy", en));
+            Assert.AreEqual("60", Format(60, "B2d/m/yyyy", en));
         }
 
         [TestMethod]
@@ -123,19 +130,18 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestEraAndEraYear()
         {
-            // Excel 16 for Windows shows no era for [$-60409]ggg. For the calendars 5 and 7, it shows the Gregorian year for e.
-            // The texts of e with the Hijri calendar and of g with B2 follow from that. They are not verified with Excel.
+            // Excel 16 for Windows shows "|1448|48" for B2ggg|e|yy
             var en = new CultureInfo("en-US");
             Assert.AreEqual(" 1448", Format(Date, "[$-060409]ggg yyyy", en));
             Assert.AreEqual(" 1448", Format(Date, "B2g yyyy", en));
-            Assert.AreEqual("2026", Format(Date, "B2e", en));
+            Assert.AreEqual("1448", Format(Date, "B2e", en));
             Assert.AreEqual("AD 2026", Format(Date, "ggg yyyy", en));
         }
 
         [TestMethod]
         public void TestArabicNamesFromTheResolver()
         {
-            // A language without a Hijri calendar takes the Arabic names (0x401) from the resolver of the call
+            // A code without a language takes the Arabic names (0x401) from the resolver of the call
             var arabic = (CultureInfo)new CultureInfo("ar-SA").Clone();
             arabic.DateTimeFormat.Calendar = new HijriCalendar();
             arabic.DateTimeFormat.MonthNames = new[] { "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12", "" };
@@ -146,17 +152,17 @@ namespace ExcelNumberFormat.Tests
                 return id == 0x401 ? arabic : null;
             };
 
-            Assert.AreEqual("M4", new NumberFormat("[$-407]B2mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
+            Assert.AreEqual("M4", new NumberFormat("B2mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
             CollectionAssert.Contains(ids, 0x401);
 
             // The resolver gives the Hijri calendar of a language, so the Arabic names are not looked up
             ids.Clear();
-            Assert.AreEqual("M4", new NumberFormat("[$-401]B2mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
+            Assert.AreEqual("M4", new NumberFormat("[$-60401]mmmm").Format(Date, new CultureInfo("en-US"), false, resolver));
             CollectionAssert.AreEqual(new[] { 0x401 }, ids);
 
             // The abbreviated month names also come from the Hijri calendar of the resolved culture
             arabic.DateTimeFormat.AbbreviatedMonthNames = new[] { "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "" };
-            Assert.AreEqual("A4", new NumberFormat("[$-407]B2mmm").Format(Date, new CultureInfo("en-US"), false, resolver));
+            Assert.AreEqual("A4", new NumberFormat("B2mmm").Format(Date, new CultureInfo("en-US"), false, resolver));
         }
 
         [TestMethod]
@@ -166,6 +172,9 @@ namespace ExcelNumberFormat.Tests
             var arabic = (CultureInfo)new CultureInfo("ar-SA").Clone();
             arabic.DateTimeFormat.Calendar = new HijriCalendar();
             arabic.DateTimeFormat.MonthNames = new[] { "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12", "" };
+            arabic.DateTimeFormat.DayNames = new[] { "D0", "D1", "D2", "D3", "D4", "D5", "D6" };
+            arabic.DateTimeFormat.AbbreviatedDayNames = new[] { "S0", "S1", "S2", "S3", "S4", "S5", "S6" };
+            Assert.AreEqual("S3 D3", Format(Date, "B2ddd dddd", arabic));
             Assert.AreEqual("M4", Format(Date, "B2mmmm", arabic));
             Assert.AreEqual("M4", Format(Date, "[$-60000]mmmm", arabic));
             Assert.AreEqual("M4", new NumberFormat("[$-60401]mmmm").Format(Date, arabic, false, (id, name, culture) => culture));
@@ -179,17 +188,17 @@ namespace ExcelNumberFormat.Tests
             LocaleCultureResolver gregorian = (id, name, culture) => id == 0x401 ? en : null;
             LocaleCultureResolver none = (id, name, culture) => null;
 
-            Assert.AreEqual("ربيع\u00A0الثاني", new NumberFormat("[$-407]B2mmmm").Format(Date, en, false, gregorian));
-            Assert.AreEqual("ربيع\u00A0الثاني", new NumberFormat("[$-407]B2mmm").Format(Date, en, false, none));
+            Assert.AreEqual("ربيع\u00A0الثاني", new NumberFormat("B2mmmm").Format(Date, en, false, gregorian));
+            Assert.AreEqual("ربيع\u00A0الثاني", new NumberFormat("B2mmm").Format(Date, en, false, none));
 
             // The culture of the resolver can have no Hijri calendar. Then the language of the locale code selects the names.
             LocaleCultureResolver german = (id, name, culture) => new CultureInfo("de-DE");
-            Assert.AreEqual("Rabi' Thani", new NumberFormat("[$-409]B2mmmm").Format(Date, en, false, german));
-            Assert.AreEqual("ربيع\u00A0الثاني", new NumberFormat("[$-401]B2mmmm").Format(Date, en, false, german));
-            Assert.AreEqual("ربيع\u00A0الثاني", new NumberFormat("[$-407]B2mmmm").Format(Date, en, false, german));
+            Assert.AreEqual("Rabi' Thani", new NumberFormat("[$-60409]mmmm").Format(Date, en, false, german));
+            Assert.AreEqual("ربيع\u00A0الثاني", new NumberFormat("[$-60401]mmmm").Format(Date, en, false, german));
+            Assert.AreEqual("Rabi' Thani", new NumberFormat("[$-60407]mmmm").Format(Date, en, false, german));
 
             // English does not need the Arabic names
-            Assert.AreEqual("Rabi' Thani", new NumberFormat("[$-409]B2mmmm").Format(Date, en, false, gregorian));
+            Assert.AreEqual("Rabi' Thani", new NumberFormat("[$-60409]mmmm").Format(Date, en, false, gregorian));
         }
 
         [TestMethod]
@@ -203,10 +212,11 @@ namespace ExcelNumberFormat.Tests
         }
 
         [TestMethod]
-        public void TestWeekdayAndTimeStay()
+        public void TestWeekdayAndTime()
         {
+            // Excel 16 for Windows shows الأربعاء for =TEXT(46288,"B2dddd")
             var en = new CultureInfo("en-US");
-            Assert.AreEqual("Wednesday 13:30", Format(Date, "B2dddd hh:mm", en));
+            Assert.AreEqual("الأربعاء 13:30", Format(Date, "B2dddd hh:mm", en));
         }
 
         [TestMethod]

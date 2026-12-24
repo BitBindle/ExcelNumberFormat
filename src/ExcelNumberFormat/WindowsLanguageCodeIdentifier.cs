@@ -22,8 +22,9 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// The third byte of the locale id is a Windows calendar id. For example, 6 is CAL_HIJRI.
+        /// Excel 16 for Windows shows the calendar 17 (hexadecimal) for [$-970409], so the high bit does not select the calendar.
         /// </summary>
-        public int Calendar => (LocaleId >> 16) & 0xFF;
+        public int Calendar => (LocaleId >> 16) & 0x7F;
 
         /// <summary>
         /// The fourth byte of the locale id is the number of a digit system.
@@ -31,14 +32,25 @@ namespace ExcelNumberFormat
         public int DigitSystem => (LocaleId >> 24) & 0xFF;
 
         /// <summary>
-        /// The code names a language: a locale id or a language tag.
+        /// The primary language of the locale id: its low 10 bits. 0 for a tag, for a code with only a calendar or a digit system,
+        /// and for ids such as 0x400, the language of the user.
+        /// </summary>
+        public int PrimaryLanguage => LocaleId & 0x3FF;
+
+        /// <summary>
+        /// The code names a language, not only a calendar or a digit system.
+        /// </summary>
+        public bool HasLanguage => PrimaryLanguage != 0 || LocaleName != null;
+
+        /// <summary>
+        /// The code is not empty. A language tag has the locale id 0.
         /// </summary>
         public bool HasLocale => LocaleId != 0 || LocaleName != null;
 
         private static readonly object NoCulture = new object();
 
         /// <summary>
-        /// The month names of the Hijri calendar of <see cref="Culture"/>, kept by the formatter. Null until the formatter looks them up.
+        /// The month and day names of the Hijri calendar of <see cref="Culture"/>, kept by the formatter. Null until the formatter looks them up.
         /// </summary>
         internal object HijriNames { get; set; }
 

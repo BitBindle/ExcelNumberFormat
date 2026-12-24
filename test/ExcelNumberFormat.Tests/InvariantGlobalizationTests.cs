@@ -6,9 +6,8 @@ using NUnit.Framework;
 using TestClass = NUnit.Framework.TestFixtureAttribute;
 using TestMethod = NUnit.Framework.TestAttribute;
 
-// Without culture data, no culture has a Hijri calendar. The Hijri month and era names then come from the built-in
-// Arabic names, so each runtime shows the same text. The names are those of ar-SA in ICU 72 (CLDR 42). Excel was not
-// available to check them.
+// Without culture data, no culture has a Hijri calendar. The Hijri names then come from the built-in tables,
+// so each runtime shows the same text. The tables have the names of Excel 16 for Windows.
 
 namespace ExcelNumberFormat.Tests
 {
@@ -24,13 +23,15 @@ namespace ExcelNumberFormat.Tests
             var lines = FormatWithInvariantGlobalization(
                 "[$-060401]dd mmmm yyyy", Date,
                 "[$-060407]mmm", Date,
+                "B2mmm dddd", Date,
                 "[$-060409]mmmmm", Date,
                 "dd mmmm yyyy", Date);
 
             Assert.AreEqual(new[]
             {
                 "11 ربيع\u00A0الثاني 1448",
-                "ربيع\u00A0الثاني",
+                "Rabi' Thani",
+                "ربيع\u00A0الثاني الأربعاء",
                 "R",
                 "23 September 2026",
             }, lines);
