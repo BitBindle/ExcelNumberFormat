@@ -3,7 +3,7 @@
 namespace ExcelNumberFormat
 {
     /// <summary>
-    /// An era of the Japanese calendar, used by the "g" and "e" date codes with the [$-411] locale.
+    /// An era of the Japanese calendar, used by the "g" and "e" date codes with the [$-411] locale. With the calendar value 3, the "y" codes also use it.
     /// The table is built in, because JapaneseCalendar is not available on all target frameworks.
     /// </summary>
     internal class JapaneseEra

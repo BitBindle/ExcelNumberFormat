@@ -10,6 +10,13 @@ namespace ExcelNumberFormat
         private const int JapaneseLcid = 0x411;
         private const int MaxDigits = 15;
 
+        // Windows calendar ids: https://learn.microsoft.com/en-us/windows/win32/intl/calendar-identifiers
+        internal const int GregorianCalendar = 1;
+        internal const int HijriCalendar = 6;
+        private const int JapaneseCalendar = 3;
+        private const int KoreanCalendar = 5;
+        private const int ThaiCalendar = 7;
+
         static public string Format(object value, string formatString, CultureInfo culture, bool isDate1904)
         {
             var format = new NumberFormat(formatString);
@@ -29,7 +36,7 @@ namespace ExcelNumberFormat
             switch (node.Type)
             {
                 case SectionType.Number:
-                    return FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture);
+                    return FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture, node.Digits);
 
                 case SectionType.Date:
                     if (node.Lcid != null && node.Lcid.IsLongSystemTime)
@@ -39,7 +46,7 @@ namespace ExcelNumberFormat
                     var dateValue = dateDigits > 0 || ShowsTime(node) ? RoundSubSeconds(value, dateDigits) : value;
                     if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
                     {
-                        return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, culture, node.Lcid, node.IsHijri, localeCultureResolver);
+                        return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, node, culture, localeCultureResolver);
                     }
                     else
                     {
@@ -271,7 +278,15 @@ namespace ExcelNumberFormat
         static string FormatGeneral(object value, Section node, CultureInfo culture)
         {
             if (value is double || value is int || value is short)
-                return FormatGeneral(ToDoubleHidingSign(value, node, culture), culture);
+            {
+                var text = FormatGeneral(ToDoubleHidingSign(value, node, culture), culture);
+                if (node.Digits == null)
+                    return text;
+
+                var result = new StringBuilder(text);
+                node.Digits.Replace(result, 0);
+                return result.ToString();
+            }
 
             return CompatibleConvert.ToString(value, culture);
         }
@@ -501,6 +516,7 @@ namespace ExcelNumberFormat
             for (var i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
+                var start = result.Length;
                 if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                 {
                     hours = TakeUnits(ref remainingTicks, TimeSpan.TicksPerHour);
@@ -527,7 +543,7 @@ namespace ExcelNumberFormat
                     if (!ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out var date))
                         throw new FormatException("Unexpected date value");
 
-                    result.Append(FormatDate(date, new List<string> { token }, culture, node.Lcid, node.IsHijri, localeCultureResolver));
+                    result.Append(FormatDate(date, new List<string> { token }, node, culture, localeCultureResolver));
                 }
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
@@ -544,8 +560,12 @@ namespace ExcelNumberFormat
                 }
                 else
                 {
+                    // The digits of a literal do not change
                     FormatLiteral(token, result);
+                    continue;
                 }
+
+                node.Digits?.Replace(result, start);
             }
 
             return result.ToString();
@@ -580,8 +600,9 @@ namespace ExcelNumberFormat
             result.Append(value.ToString("D" + digits, CultureInfo.InvariantCulture));
         }
 
-        private static string FormatDate(ExcelDateTime date, List<string> tokens, CultureInfo culture, WindowsLanguageCodeIdentifier lcid, bool isHijri, LocaleCultureResolver localeCultureResolver)
+        private static string FormatDate(ExcelDateTime date, List<string> tokens, Section node, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
+            var lcid = node.Lcid;
             if (lcid != null && lcid.IsLongSystemDate)
             {
                 return date.ToString(culture.DateTimeFormat.LongDatePattern, culture);
@@ -596,6 +617,7 @@ namespace ExcelNumberFormat
             var year = date.Year;
             var month = date.Month;
             var day = date.Day;
+            var isHijri = node.Calendar == HijriCalendar;
             if (isHijri && TryGetHijriDate(date, out var hijriYear, out var hijriMonth, out var hijriDay))
             {
                 year = hijriYear;
@@ -610,15 +632,31 @@ namespace ExcelNumberFormat
             // Only month names and eras need the names of the Hijri calendar, so find them only for these codes
             HijriNames hijriNames = null;
 
-            // Only the Japanese locale prints the era name and counts years from the start of the era
-            var japaneseEra = !isHijri && lcid != null && lcid.LocaleId == JapaneseLcid ? JapaneseEra.Find(date.AdjustedDateTime) : null;
+            // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era
+            var isJapanese = node.Calendar == JapaneseCalendar;
+            var japaneseEra = isJapanese || (!isHijri && lcid != null && lcid.LocaleId == JapaneseLcid) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
+
+            // The Korean and the Thai calendar have Gregorian months and days, but count from another year
+            if (node.Calendar == KoreanCalendar)
+                year += 2333;
+            else if (node.Calendar == ThaiCalendar)
+                year += 543;
+
+            // Some calendars have month names of their own, which replace the names of the language
+            CultureInfo monthNames = null;
 
             var result = new StringBuilder();
             for (var i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
+                var start = result.Length;
 
-                if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
+                if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase) && isJapanese && japaneseEra != null)
+                {
+                    // Excel shows two digits of the era year also for yyyy
+                    result.Append((date.Year - japaneseEra.StartYear + 1).ToString("D2", CultureInfo.InvariantCulture));
+                }
+                else if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
                 {
                     // year
                     var digits = token.Length;
@@ -645,18 +683,22 @@ namespace ExcelNumberFormat
                         {
                             hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver);
                         }
+                        else if (digits >= 3 && digits <= 5)
+                        {
+                            monthNames = monthNames ?? GetMonthLocale(node.Calendar)?.ResolveCulture(localeCultureResolver, culture) ?? names;
+                        }
 
                         if (digits == 3)
                         {
-                            result.Append(hijriNames != null ? hijriNames.GetAbbreviatedMonthName(month) : names.DateTimeFormat.AbbreviatedMonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetAbbreviatedMonthName(month) : monthNames.DateTimeFormat.AbbreviatedMonthNames[month - 1]);
                         }
                         else if (digits == 4)
                         {
-                            result.Append(hijriNames != null ? hijriNames.GetMonthName(month) : names.DateTimeFormat.MonthNames[month - 1]);
+                            result.Append(hijriNames != null ? hijriNames.GetMonthName(month) : monthNames.DateTimeFormat.MonthNames[month - 1]);
                         }
                         else if (digits == 5)
                         {
-                            result.Append((hijriNames != null ? hijriNames.GetMonthName(month) : names.DateTimeFormat.MonthNames[month - 1])[0]);
+                            result.Append((hijriNames != null ? hijriNames.GetMonthName(month) : monthNames.DateTimeFormat.MonthNames[month - 1])[0]);
                         }
                         else
                         {
@@ -769,11 +811,40 @@ namespace ExcelNumberFormat
                 }
                 else
                 {
+                    // The digits of a literal do not change
                     FormatLiteral(token, result);
+                    continue;
                 }
+
+                // This also changes a digit in a name, such as the month 9月. No Excel result is known for that.
+                node.Digits?.Replace(result, start);
             }
 
             return result.ToString();
+        }
+
+        // The calendars with month names of their own. Excel shows these names also if the locale code has the language 409.
+        // For the calendars 9, 10 and 11, only the name of September is verified with Excel. The language for the other names follows from it.
+        private static readonly WindowsLanguageCodeIdentifier FrenchLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x40C };
+        private static readonly WindowsLanguageCodeIdentifier ArabicLebanonLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x3001 };
+        private static readonly WindowsLanguageCodeIdentifier ArabicEgyptLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0xC01 };
+        private static readonly WindowsLanguageCodeIdentifier ThaiLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x41E };
+
+        private static WindowsLanguageCodeIdentifier GetMonthLocale(int calendar)
+        {
+            switch (calendar)
+            {
+                case ThaiCalendar:
+                    return ThaiLocale;
+                case 9: // CAL_GREGORIAN_ME_FRENCH
+                    return FrenchLocale;
+                case 10: // CAL_GREGORIAN_ARABIC
+                    return ArabicLebanonLocale;
+                case 11: // CAL_GREGORIAN_XLIT_ENGLISH
+                    return ArabicEgyptLocale;
+                default:
+                    return null;
+            }
         }
 
         private static string GetAmPmDesignator(int hour, CultureInfo format)
@@ -956,7 +1027,7 @@ namespace ExcelNumberFormat
             return HidesSign(node) ? Math.Abs(number) : number;
         }
 
-        static string FormatNumber(double value, DecimalSection format, CultureInfo culture)
+        static string FormatNumber(double value, DecimalSection format, CultureInfo culture, DigitSystem digits)
         {
             bool thousandSeparator = format.ThousandSeparator;
             value = value / format.ThousandDivisor;
@@ -964,11 +1035,11 @@ namespace ExcelNumberFormat
                 value = value * format.PercentMultiplier;
 
             var result = new StringBuilder();
-            FormatNumber(value, format.BeforeDecimal, format.DecimalSeparator, format.AfterDecimal, thousandSeparator, culture, result);
+            FormatNumber(value, format.BeforeDecimal, format.DecimalSeparator, format.AfterDecimal, thousandSeparator, culture, digits, result);
             return result.ToString();
         }
 
-        static void FormatNumber(double value, List<string> beforeDecimal, bool decimalSeparator, List<string> afterDecimal, bool thousandSeparator, CultureInfo culture, StringBuilder result)
+        static void FormatNumber(double value, List<string> beforeDecimal, bool decimalSeparator, List<string> afterDecimal, bool thousandSeparator, CultureInfo culture, DigitSystem digits, StringBuilder result)
         {
             int signitificantDigits = 0;
             if (afterDecimal != null)
@@ -986,7 +1057,7 @@ namespace ExcelNumberFormat
 
             if (beforeDecimal != null)
             {
-                FormatThousands(thousandsString, thousandSeparator, false, beforeDecimal, culture, result);
+                FormatThousands(thousandsString, thousandSeparator, false, beforeDecimal, culture, digits, result);
             }
 
             if (decimalSeparator) { 
@@ -995,7 +1066,7 @@ namespace ExcelNumberFormat
 
             if (afterDecimal != null)
             {
-                FormatDecimals(decimalString, afterDecimal, result);
+                FormatDecimals(decimalString, afterDecimal, digits, result);
             }
         }
 
@@ -1018,7 +1089,7 @@ namespace ExcelNumberFormat
         /// <summary>
         /// Prints right-aligned, left-padded integer before the decimal separator. With optional most-significant zero.
         /// </summary>
-        public static void FormatThousands(string valueString, bool thousandSeparator, bool significantZero, List<string> tokens, CultureInfo culture, StringBuilder result)
+        public static void FormatThousands(string valueString, bool thousandSeparator, bool significantZero, List<string> tokens, CultureInfo culture, DigitSystem digits, StringBuilder result)
         {
             var significant = false;
             var formatDigits = GetDigitCount(tokens);
@@ -1041,6 +1112,7 @@ namespace ExcelNumberFormat
             {
                 significant = true;
                 result.Append(valueString[digitIndex]);
+                digits?.Replace(result, result.Length - 1);
 
                 if (thousandSeparator)
                     FormatThousandSeparator(valueString, digitIndex, culture.NumberFormat.NumberGroupSeparator, result);
@@ -1055,7 +1127,7 @@ namespace ExcelNumberFormat
                     var c = valueString[digitIndex];
                     if (c != '0' || (significantZero && digitIndex == valueString.Length - 1)) significant = true;
 
-                    FormatPlaceholder(token, c, significant, result);
+                    FormatPlaceholder(token, c, significant, digits, result);
 
                     if (thousandSeparator && (significant || token.Equals("0")))
                         FormatThousandSeparator(valueString, digitIndex, culture.NumberFormat.NumberGroupSeparator, result);
@@ -1083,7 +1155,7 @@ namespace ExcelNumberFormat
         /// <summary>
         /// Prints left-aligned, right-padded integer after the decimal separator. Does not print significant zero.
         /// </summary>
-        public static void FormatDecimals(string valueString, List<string> tokens, StringBuilder result)
+        public static void FormatDecimals(string valueString, List<string> tokens, DigitSystem digits, StringBuilder result)
         {
             var significant = true;
             var unpaddedDigits = valueString.Length;
@@ -1101,7 +1173,7 @@ namespace ExcelNumberFormat
                     var c = valueString[valueIndex];
                     significant = valueIndex < unpaddedDigits;
 
-                    FormatPlaceholder(token, c, significant, result);
+                    FormatPlaceholder(token, c, significant, digits, result);
                     valueIndex++;
                 }
                 else
@@ -1163,7 +1235,7 @@ namespace ExcelNumberFormat
 
             // Excel shows the value 0 with a 0 for each placeholder before the decimal separator: "####.####" shows 0000.
             var beforeDecimal = value == 0 ? ReplacePlaceholdersWithZero(format.Exponential.BeforeDecimal) : format.Exponential.BeforeDecimal;
-            FormatNumber(mantissa, beforeDecimal, format.Exponential.DecimalSeparator, format.Exponential.AfterDecimal, format.Exponential.ThousandSeparator, culture, result);
+            FormatNumber(mantissa, beforeDecimal, format.Exponential.DecimalSeparator, format.Exponential.AfterDecimal, format.Exponential.ThousandSeparator, culture, format.Digits, result);
 
             result.Append(format.Exponential.ExponentialToken[0]);
 
@@ -1180,7 +1252,7 @@ namespace ExcelNumberFormat
                 result.Append("-");
             }
 
-            FormatThousands(Math.Abs(exponent).ToString(CultureInfo.InvariantCulture), false, true, format.Exponential.Power, culture, result);
+            FormatThousands(Math.Abs(exponent).ToString(CultureInfo.InvariantCulture), false, true, format.Exponential.Power, culture, format.Digits, result);
             return result.ToString();
         }
 
@@ -1259,12 +1331,12 @@ namespace ExcelNumberFormat
                 // The value 0 shows a 0 for the last "?" also if the fraction shows its own 0
                 var lastPlaceholder = format.Fraction.IntegerPart.FindLast(Token.IsPlaceholder);
                 var significantZero = hideFraction || (numerator == 0 && lastPlaceholder == "?");
-                FormatThousands(integral.ToString("F0", CultureInfo.InvariantCulture), false, significantZero, format.Fraction.IntegerPart, culture, result);
+                FormatThousands(integral.ToString("F0", CultureInfo.InvariantCulture), false, significantZero, format.Fraction.IntegerPart, culture, format.Digits, result);
 
                 // Excel hides the literals between the integer part and the fraction if one of the two parts is hidden.
                 // A "?" in a part next to them keeps their width as spaces.
                 var separatorStart = result.Length;
-                FormatThousands("", false, false, format.Fraction.IntegerSuffix, culture, result);
+                FormatThousands("", false, false, format.Fraction.IntegerSuffix, culture, format.Digits, result);
                 separatorLength = result.Length - separatorStart;
 
                 var hideInteger = integral == 0 && !significantZero && GetZeroCount(format.Fraction.IntegerPart) == 0;
@@ -1280,20 +1352,24 @@ namespace ExcelNumberFormat
 
             var fraction = new StringBuilder();
 
-            FormatThousands(numeratorString, false, true, format.Fraction.Numerator, culture, fraction);
+            FormatThousands(numeratorString, false, true, format.Fraction.Numerator, culture, format.Digits, fraction);
 
             fraction.Append("/");
 
             if (format.Fraction.DenominatorPrefix != null)
-                FormatThousands("", false, false, format.Fraction.DenominatorPrefix, culture, fraction);
+                FormatThousands("", false, false, format.Fraction.DenominatorPrefix, culture, format.Digits, fraction);
 
             if (format.Fraction.DenominatorConstant != 0)
+            {
+                var start = fraction.Length;
                 fraction.Append(format.Fraction.DenominatorConstant.ToString());
+                format.Digits?.Replace(fraction, start);
+            }
             else
-                FormatDenominator(denominatorString, format.Fraction.Denominator, fraction);
+                FormatDenominator(denominatorString, format.Fraction.Denominator, format.Digits, fraction);
 
             if (format.Fraction.DenominatorSuffix != null)
-                FormatThousands("", false, false, format.Fraction.DenominatorSuffix, culture, fraction);
+                FormatThousands("", false, false, format.Fraction.DenominatorSuffix, culture, format.Digits, fraction);
 
             if (!hideFraction)
                 result.Append(fraction.ToString());
@@ -1301,7 +1377,7 @@ namespace ExcelNumberFormat
                 result.Append(' ', separatorLength + fraction.Length);
 
             if (format.Fraction.FractionSuffix != null)
-                FormatThousands("", false, false, format.Fraction.FractionSuffix, culture, result);
+                FormatThousands("", false, false, format.Fraction.FractionSuffix, culture, format.Digits, result);
 
             return result.ToString();
         }
@@ -1337,7 +1413,7 @@ namespace ExcelNumberFormat
         /// Prints left-aligned, left-padded fraction integer denominator.
         /// Assumes tokens contain only placeholders, valueString has fewer or equal number of digits as tokens.
         /// </summary>
-        public static void FormatDenominator(string valueString, List<string> tokens, StringBuilder result)
+        public static void FormatDenominator(string valueString, List<string> tokens, DigitSystem digits, StringBuilder result)
         {
             var formatDigits = GetDigitCount(tokens);
             valueString = valueString.PadLeft(formatDigits, '0');
@@ -1358,7 +1434,7 @@ namespace ExcelNumberFormat
                     significant = false;
                 }
 
-                FormatPlaceholder(token, c, significant, result);
+                FormatPlaceholder(token, c, significant, digits, result);
             }
         }
 
@@ -1404,8 +1480,9 @@ namespace ExcelNumberFormat
             return c;
         }
 
-        static void FormatPlaceholder(string token, char c, bool significant, StringBuilder result)
+        static void FormatPlaceholder(string token, char c, bool significant, DigitSystem digits, StringBuilder result)
         {
+            var start = result.Length;
             if (token == "0")
             {
                 if (significant)
@@ -1425,6 +1502,8 @@ namespace ExcelNumberFormat
                 else
                     result.Append(" ");
             }
+
+            digits?.Replace(result, start);
         }
 
         static int GetDigitCount(List<string> tokens)

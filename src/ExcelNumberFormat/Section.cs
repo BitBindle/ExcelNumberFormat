@@ -28,8 +28,14 @@ namespace ExcelNumberFormat
         public WindowsLanguageCodeIdentifier Lcid { get; set; }
 
         /// <summary>
-        /// The section formats dates with the Hijri calendar: the code B2, or a locale code with the calendar value 6 and no B1.
+        /// The Windows calendar id of the dates. The code B1 gives 1 and the code B2 gives 6.
+        /// Without these codes, it is the calendar value of the locale code, or 0.
         /// </summary>
-        public bool IsHijri { get; set; }
+        public int Calendar { get; set; }
+
+        /// <summary>
+        /// The digits of the locale code, or null for the digits 0 to 9.
+        /// </summary>
+        public DigitSystem Digits { get; set; }
     }
 }
