@@ -35,6 +35,19 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
+        /// Excel shows the Thai year for [$-70409]B1yyyy, so the calendar of the locale code comes before the calendar code.
+        /// A calendar that the library does not know keeps the calendar code: [$-1970000]B2dd/mm/yyyy shows a Hijri date.
+        /// </summary>
+        private static int GetCalendar(WindowsLanguageCodeIdentifier localeIdentifier, string calendarCode)
+        {
+            var calendar = localeIdentifier != null ? localeIdentifier.Calendar : 0;
+            if (calendarCode == null || Formatter.IsKnownCalendar(calendar))
+                return calendar;
+
+            return calendarCode[1] == '2' ? Formatter.HijriCalendar : Formatter.GregorianCalendar;
+        }
+
+        /// <summary>
         /// An empty section, as in the middle of "0;;0". It formats every value as an empty string.
         /// </summary>
         private static Section CreateEmptySection(int index)
@@ -207,7 +220,7 @@ namespace ExcelNumberFormat
                 Number = number,
                 GeneralTextDateDurationParts = generalTextDateDuration,
                 Lcid = localeIdentifier,
-                Calendar = calendar != null ? (calendar[1] == '2' ? Formatter.HijriCalendar : Formatter.GregorianCalendar) : localeIdentifier != null ? localeIdentifier.Calendar : 0,
+                Calendar = GetCalendar(localeIdentifier, calendar),
                 Digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) : null
             };
         }

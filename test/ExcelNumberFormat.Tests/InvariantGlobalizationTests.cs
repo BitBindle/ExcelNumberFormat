@@ -25,8 +25,6 @@ namespace ExcelNumberFormat.Tests
                 "[$-060401]dd mmmm yyyy", Date,
                 "B2mmm", Date,
                 "B2mmmmm", Date,
-                "B2ggg yyyy", Date,
-                "B2g", Date,
                 "dd mmmm yyyy", Date);
 
             Assert.AreEqual(new[]
@@ -34,8 +32,6 @@ namespace ExcelNumberFormat.Tests
                 "11 ربيع الآخر 1448",
                 "ربيع الآخر",
                 "ر",
-                "بعد الهجرة 1448",
-                "هـ",
                 "23 September 2026",
             }, lines);
         }

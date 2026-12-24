@@ -28,8 +28,8 @@ namespace ExcelNumberFormat
         public WindowsLanguageCodeIdentifier Lcid { get; set; }
 
         /// <summary>
-        /// The Windows calendar id of the dates. The code B1 gives 1 and the code B2 gives 6.
-        /// Without these codes, it is the calendar value of the locale code, or 0.
+        /// The Windows calendar id of the dates: the calendar value of the locale code.
+        /// If the library does not know that calendar, the code B1 gives 1 and the code B2 gives 6.
         /// </summary>
         public int Calendar { get; set; }
 
