@@ -61,12 +61,12 @@ namespace ExcelNumberFormat
                     var durationValue = RoundSubSeconds(value, durationDigits);
                     if (durationValue is TimeSpan ts)
                     {
-                        return FormatTimeSpan(ts, node, culture);
+                        return FormatTimeSpan(ts, node, culture, isDate1904, localeCultureResolver);
                     }
                     else
                     {
                         var d = Convert.ToDouble(durationValue);
-                        return FormatTimeSpan(RoundedDaysToTimeSpan(d, durationDigits), node, culture);
+                        return FormatTimeSpan(RoundedDaysToTimeSpan(d, durationDigits), node, culture, isDate1904, localeCultureResolver);
                     }
 
                 case SectionType.General:
@@ -485,7 +485,7 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
-        private static string FormatTimeSpan(TimeSpan timeSpan, Section node, CultureInfo culture)
+        private static string FormatTimeSpan(TimeSpan timeSpan, Section node, CultureInfo culture, bool isDate1904, LocaleCultureResolver localeCultureResolver)
         {
             var result = new StringBuilder();
 
@@ -497,13 +497,17 @@ namespace ExcelNumberFormat
             var remainingTicks = timeSpan.Ticks;
 
             // The values of the codes without brackets. Excel shows the elapsed time for h after [h] and for s after [s].
-            // No Excel result is known for m after [m]. It follows the same rule.
             long? hours = null;
             long minutes = Math.Abs(timeSpan.Minutes);
             long seconds = Math.Abs(timeSpan.Seconds);
 
-            foreach (var token in node.GeneralTextDateDurationParts)
+            // [$-F800] replaces a whole date with the long date of the system, so it gives no month
+            var isLongSystemDate = node.Lcid != null && node.Lcid.IsLongSystemDate;
+
+            var tokens = node.GeneralTextDateDurationParts;
+            for (var i = 0; i < tokens.Count; i++)
             {
+                var token = tokens[i];
                 if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                 {
                     hours = TakeUnits(ref remainingTicks, TimeSpan.TicksPerHour);
@@ -523,6 +527,14 @@ namespace ExcelNumberFormat
                 else if (hours.HasValue && token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
                 {
                     AppendPadded(hours.Value, token.Length, result);
+                }
+                else if (!isLongSystemDate && IsMonthInDuration(tokens, i))
+                {
+                    // The codes show no sign, so the month is that of the positive time
+                    if (!ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out var date))
+                        throw new FormatException("Unexpected date value");
+
+                    result.Append(FormatDate(date, new List<string> { token }, culture, node.Lcid, node.IsHijri, localeCultureResolver));
                 }
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
@@ -544,6 +556,23 @@ namespace ExcelNumberFormat
             }
 
             return result.ToString();
+        }
+
+        /// <summary>
+        /// An m after [m] is the month of the date: Excel shows 3.14159 with "[m] m" as 4523 1.
+        /// No Excel result is known for an m between [m] and a second. It stays a minute, as in a date.
+        /// </summary>
+        private static bool IsMonthInDuration(List<string> tokens, int index)
+        {
+            if (!tokens[index].StartsWith("m", StringComparison.OrdinalIgnoreCase) || LookAheadDatePart(tokens, index + 1, "s") || LookAheadDatePart(tokens, index + 1, "[s"))
+                return false;
+
+            // Another m can be between [m] and this m
+            var previous = index - 1;
+            while (previous >= 0 && (!Token.IsDatePart(tokens[previous]) || tokens[previous].StartsWith("m", StringComparison.OrdinalIgnoreCase)))
+                previous--;
+
+            return previous >= 0 && tokens[previous].StartsWith("[m", StringComparison.OrdinalIgnoreCase);
         }
 
         private static long TakeUnits(ref long ticks, long ticksPerUnit)
@@ -847,6 +876,8 @@ namespace ExcelNumberFormat
                     // FormatTimeSpan shows only these codes. It shows d and y as literal text, and also an h without [h] before it.
                     if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                         parts |= DateTimeParts.Hour;
+                    else if (IsMonthInDuration(tokens, i))
+                        parts |= DateTimeParts.Month;
                     else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase) || token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
                         parts |= DateTimeParts.Minute;
                     else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase) || token.StartsWith("[s", StringComparison.OrdinalIgnoreCase) || token.StartsWith(".0"))
@@ -1139,7 +1170,7 @@ namespace ExcelNumberFormat
 
             result.Append(format.Exponential.ExponentialToken[0]);
 
-            // The sign is directly before the placeholders of the exponent, after a literal
+            // The sign is directly before the first placeholder or digit of the exponent, after another literal
             foreach (var token in format.Exponential.PowerPrefix)
                 FormatLiteral(token, result);
 

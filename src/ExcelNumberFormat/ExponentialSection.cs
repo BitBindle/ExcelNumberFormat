@@ -13,7 +13,7 @@ namespace ExcelNumberFormat
         public string ExponentialToken { get; set; }
 
         /// <summary>
-        /// Gets or sets the literals between the exponent symbol and the first placeholder of the exponent.
+        /// Gets or sets the literals between the exponent symbol and the first placeholder or digit of the exponent.
         /// </summary>
         public List<string> PowerPrefix { get; set; }
 
@@ -43,7 +43,8 @@ namespace ExcelNumberFormat
                 return false;
             }
 
-            var powerPosition = tokens.FindIndex(position, Token.IsPlaceholder);
+            // The sign is before a digit such as the 1 of "0E+10", but after another literal
+            var powerPosition = tokens.FindIndex(position, token => Token.IsPlaceholder(token) || Token.IsDigit19(token));
             if (powerPosition < 0)
                 powerPosition = tokens.Count;
 
