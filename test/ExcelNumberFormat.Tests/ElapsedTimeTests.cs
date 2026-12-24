@@ -58,10 +58,40 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestMinutesWithoutBrackets()
         {
-            // The POI file has no such format. The first text follows from the hours and the seconds of the rows 10 and 11.
-            // The second text is the text of LibreOffice. It is not verified with Excel.
-            Assert.AreEqual("4523 4523", Format(3.14159, "[m] m"));
+            // Excel 16 for Windows gives the first text for =TEXT(3.14159,"[m] m"). The value is January 3, 1900, so 1 is the month.
+            Assert.AreEqual("4523 1", Format(3.14159, "[m] m"));
+            Assert.AreEqual(DateTimeParts.Minute | DateTimeParts.Month, new NumberFormat("[m] m").DateTimeParts);
+
+            // The next texts are not verified with Excel. The month codes are those of a date, and an m before a second is a minute.
+            Assert.AreEqual("4523 Januar", Format(3.14159, "[$-407][m] mmmm"));
+            Assert.AreEqual("4523 1/Jan", Format(3.14159, "[m] m/mmm"));
+            Assert.AreEqual("4523 4523", Format(3.14159, "[$-F800][m] m"));
+            Assert.AreEqual("44640 01", Format(TimeSpan.FromDays(31), "[m] mm"));
+            Assert.AreEqual("4523 4523:53", Format(3.14159, "[m] m:s"));
+            Assert.AreEqual("4523 4523 53", Format(3.14159, "[m] m [s]"));
+
+            // Excel 16 for Windows gives "53 77581" for "[s] m". No rule for this text is known, so the text is that of LibreOffice.
             Assert.AreEqual("271433 0", Format(3.14159, "[s] m"));
+        }
+
+        [Test]
+        public void TestMonthOfAnElapsedTimeInBothDateSystems()
+        {
+            // These texts are not verified with Excel. The day 60 is February 29 in the 1900 date system and March 1 in the 1904 date system.
+            var format = new NumberFormat("[m] m");
+            Assert.AreEqual("87120 2", format.Format(60.5, CultureInfo.InvariantCulture, false));
+            Assert.AreEqual("87120 3", format.Format(60.5, CultureInfo.InvariantCulture, true));
+
+            // The month of a negative time is that of the positive time, as for the other codes
+            Assert.AreEqual("-4523 1", format.Format(-3.14159, CultureInfo.InvariantCulture, false));
+            Assert.AreEqual("-4523 1", format.Format(-3.14159, CultureInfo.InvariantCulture, true));
+        }
+
+        [Test]
+        public void TestMonthOfAnElapsedTimeWithoutDate()
+        {
+            // A date section also shows a value without a date as text
+            Assert.AreEqual("10500000", Format(10500000.0, "[m] m"));
         }
 
         [Test]

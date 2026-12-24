@@ -147,5 +147,13 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("1.50E+0", Format(1.5, ".00E+0"));
             Assert.AreEqual("1Ex+5", Format(123456, "0E+\\x"));
         }
+
+        [Test]
+        public void TestSignIsBeforeADigitOfTheExponent()
+        {
+            // Excel 16 for Windows gives the first text for =TEXT(123456.789,"0E+10"). The sign rule is the same for a negative exponent.
+            Assert.AreEqual("1E+15", Format(123456.789, "0E+10"));
+            Assert.AreEqual("1E-15", Format(0.0000123456789, "0E+10"));
+        }
     }
 }
