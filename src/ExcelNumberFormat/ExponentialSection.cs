@@ -55,7 +55,7 @@ namespace ExcelNumberFormat
                 ExponentialToken = exponentialToken,
                 PowerPrefix = tokens.GetRange(position, powerPosition - position),
                 Power = tokens.GetRange(powerPosition, tokens.Count - powerPosition),
-                ThousandSeparator = DecimalSection.HasThousandSeparator(beforeDecimal, null)
+                ThousandSeparator = DecimalSection.HasThousandSeparator(beforeDecimal)
             };
 
             return true;

@@ -42,9 +42,9 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestCommaBeforeTheDecimalSeparatorDividesOnly()
         {
-            // The POI file has no row for these formats. They follow from the row 93, where each of the two commas divides by 1000.
-            Assert.AreEqual("1234.6", Format(1234567, "#,.#"));
-            Assert.AreEqual("1,234.6", Format(1234567, "#,##0,.0"));
+            // Excel 16 for Windows gives these results of =TEXT(1234567.891, format), with the thousand separator of the computer
+            Assert.AreEqual("1234.6", Format(1234567.891, "#,.#"));
+            Assert.AreEqual("1,234.6", Format(1234567.891, "#,##0,.0"));
         }
 
         [TestCase(1234567, "?,??????", "1,234,567")] // row 43
@@ -61,10 +61,12 @@ namespace ExcelNumberFormat.Tests
         }
 
         [Test]
-        public void TestCommaAfterTheDecimalSeparatorStaysAThousandSeparator()
+        public void TestCommaAfterTheDecimalSeparatorIsNoThousandSeparator()
         {
-            // The POI file has no row for this format, so the text is not verified with Excel.
-            Assert.AreEqual("1,234.50", Format(1234.5, "0.0,0"));
+            // Excel 16 for Windows gives the first two results of =TEXT(1234.5, format). The third text follows from the first one.
+            Assert.AreEqual("1234.50", Format(1234.5, "0.0,0"));
+            Assert.AreEqual("1.2", Format(1234.5, "0.0,"));
+            Assert.AreEqual("1234.50", Format(1234.5, "0.,00"));
         }
     }
 }
