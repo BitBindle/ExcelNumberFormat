@@ -12,6 +12,11 @@ namespace ExcelNumberFormat
 
         private const string ThaiDay = "วัน";
 
+        // The short Thai day names of ICU 78, from Sunday, and the names of older versions of ICU.
+        // Excel shows the older name for Wednesday.
+        private static readonly string[] IcuShortThaiDays = { "อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัส", "ศุกร์", "เสาร์" };
+        private static readonly string[] ShortThaiDays = { "อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส." };
+
         static public string Format(object value, string formatString, CultureInfo culture, bool isDate1904)
         {
             var format = new NumberFormat(formatString);
@@ -700,7 +705,7 @@ namespace ExcelNumberFormat
                     {
                         // Sun-Sat
                         calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
-                        result.Append(calendarNames.DateTimeFormat.AbbreviatedDayNames[(int)date.DayOfWeek]);
+                        result.Append(GetAbbreviatedDayName(calendarNames.DateTimeFormat.AbbreviatedDayNames, date.DayOfWeek, node.Calendar));
                     }
                     else if (digits == 4)
                     {
@@ -823,6 +828,13 @@ namespace ExcelNumberFormat
         {
             // Excel shows a no-break space in the month names of Lebanon, and .NET gives a space
             return calendar == LocaleCalendar.Lebanese ? monthNames[month - 1].Replace(' ', '\u00A0') : monthNames[month - 1];
+        }
+
+        private static string GetAbbreviatedDayName(string[] dayNames, DayOfWeek dayOfWeek, int calendar)
+        {
+            // The short Thai day names depend on the version of ICU
+            var name = dayNames[(int)dayOfWeek];
+            return calendar == LocaleCalendar.Thai && name == IcuShortThaiDays[(int)dayOfWeek] ? ShortThaiDays[(int)dayOfWeek] : name;
         }
 
         private static string GetDayName(string[] dayNames, DayOfWeek dayOfWeek, int calendar)
