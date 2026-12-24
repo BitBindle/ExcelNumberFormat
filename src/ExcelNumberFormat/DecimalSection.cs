@@ -43,7 +43,7 @@ namespace ExcelNumberFormat
             return false;
         }
 
-        static double GetPercentMultiplier(List<string> tokens)
+        internal static double GetPercentMultiplier(List<string> tokens)
         {
             // Each percentage literal in the part list multiplies the result by 100, like Excel: "0%%" shows 0.25 as 2500%%
             var multiplier = 1.0;

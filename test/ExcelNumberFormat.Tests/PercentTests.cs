@@ -4,7 +4,7 @@ using NUnit.Framework;
 using TestClass = NUnit.Framework.TestFixtureAttribute;
 using TestMethod = NUnit.Framework.TestAttribute;
 
-// Each percent sign of a decimal section multiplies the value by 100.
+// Each percent sign of a decimal section or a fraction section multiplies the value by 100.
 // The expected values of TestPercentSignMultipliesBy100 and the first two checks
 // of TestEachPercentSignMultipliesBy100 are the cached results of =TEXT(value, format) that Excel 16 saved in the Apache POI
 // test file NumberFormatTests.xlsx, sheet Tests, rows 99 to 105:
@@ -44,8 +44,37 @@ namespace ExcelNumberFormat.Tests
         }
 
         [TestMethod]
+        public void TestPercentSignInFractionSectionMultipliesBy100()
+        {
+            // Excel 16 for Windows gives these results of =TEXT(value, format)
+            Assert.AreEqual("50    %", Format(0.5, "# ?/?%"));
+            Assert.AreEqual("25    %", Format(0.25, "# ?/?%"));
+            Assert.AreEqual(" 1/2%", Format(0.005, "# ?/?%"));
+            Assert.AreEqual("50/1%", Format(0.5, "?/?%"));
+            Assert.AreEqual("-50    %", Format(-0.5, "# ?/?%"));
+        }
+
+        [TestMethod]
+        public void TestPercentSignsOfFractionSection()
+        {
+            // These texts are not verified with Excel. They follow from the fractions with one % and from the decimal sections.
+            Assert.AreEqual("12 1/2%", Format(0.125, "# ?/?%"));
+            Assert.AreEqual("12 2/4%", Format(0.125, "# ?/4%"));
+            Assert.AreEqual("29/1%", Format(0.29, "?/?%"));
+            Assert.AreEqual("29    %", Format(0.29, "# ?/?%"));
+            Assert.AreEqual("12 1/2%%", Format(0.00125, "# ?/?%%"));
+            Assert.AreEqual("%12 1/2", Format(0.125, "%# ?/?"));
+            Assert.AreEqual(" 1/2%", Format(0.5, "# ?/?\"%\""));
+            Assert.AreEqual("0    " + new string('%', 160), Format(0, "# ?/?" + new string('%', 160)));
+            Assert.AreEqual(double.PositiveInfinity.ToString(CultureInfo.InvariantCulture), Format(0.5, "# ?/?" + new string('%', 160)));
+        }
+
+        [TestMethod]
         public void TestPercentSignInScientificSectionDoesNotMultiply()
         {
+            // Excel 16 for Windows gives this result of =TEXT(1,"0.00E+00%")
+            Assert.AreEqual("1.00E+00%", Format(1.0, "0.00E+00%"));
+
             // Excel 2008 for Mac saved these results of =TEXT(value, format) in an Apache POI test file.
             // https://github.com/apache/poi/blob/trunk/test-data/spreadsheet/NumberFormatApproxTests.xlsx
             // The rows of the sheet Tests are 4, 5, 23, 24, 44, 45, 63, 64, 140, 141, 159, 160, 180, 181, 199 and 200.
