@@ -41,10 +41,10 @@ namespace ExcelNumberFormat
         private static int GetCalendar(WindowsLanguageCodeIdentifier localeIdentifier, string calendarCode)
         {
             var calendar = localeIdentifier != null ? localeIdentifier.Calendar : 0;
-            if (calendarCode == null || Formatter.IsKnownCalendar(calendar))
+            if (calendarCode == null || LocaleCalendar.IsKnown(calendar))
                 return calendar;
 
-            return calendarCode[1] == '2' ? Formatter.HijriCalendar : Formatter.GregorianCalendar;
+            return calendarCode[1] == '2' ? LocaleCalendar.Hijri : LocaleCalendar.Gregorian;
         }
 
         /// <summary>
