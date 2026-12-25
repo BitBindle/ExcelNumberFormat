@@ -1,14 +1,15 @@
-﻿using System.Globalization;
+﻿using System;
+using System.Globalization;
 
 namespace ExcelNumberFormat
 {
     /// <summary>
-    /// The month names of a Hijri date.
+    /// The month and day names of a Hijri date.
     /// </summary>
     internal class HijriNames
     {
         /// <summary>
-        /// The names that Excel 16 for Windows shows for =TEXT(date, "[$-60401]mmmm"). They have a no-break space.
+        /// The names that Excel 16 for Windows shows for =TEXT(date, "[$-60401]mmmm") and =TEXT(date, "[$-60401]dddd"). The day names start with Sunday. The month names have a no-break space.
         /// The table is built in, so each runtime gives the same names, also without culture data and on netstandard1.0.
         /// </summary>
         public static readonly HijriNames Arabic = new HijriNames(
@@ -26,10 +27,11 @@ namespace ExcelNumberFormat
                 "شوال",
                 "ذو\u00A0القعدة",
                 "ذو\u00A0الحجة"
-            });
+            },
+            new[] { "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" });
 
         /// <summary>
-        /// The names that Excel 16 for Windows shows for =TEXT(date, "[$-60409]mmmm").
+        /// The names that Excel 16 for Windows shows for =TEXT(date, "[$-60409]mmmm") and =TEXT(date, "[$-60409]dddd").
         /// </summary>
         public static readonly HijriNames English = new HijriNames(
             new[]
@@ -46,14 +48,17 @@ namespace ExcelNumberFormat
                 "Shawwal",
                 "Thoul Ki'dah",
                 "Thoul Hijjah"
-            });
+            },
+            new[] { "AlAhad", "AlEthnien", "AthThulatha", "AlArbia'a", "AlKhamis", "AlJumaa", "AsSabt" });
 
         private readonly string[] monthNames;
+        private readonly string[] dayNames;
         private readonly DateTimeFormatInfo format;
 
-        private HijriNames(string[] monthNames)
+        private HijriNames(string[] monthNames, string[] dayNames)
         {
             this.monthNames = monthNames;
+            this.dayNames = dayNames;
         }
 
         private HijriNames(DateTimeFormatInfo format)
@@ -72,6 +77,18 @@ namespace ExcelNumberFormat
         public string GetAbbreviatedMonthName(int month)
         {
             return format != null ? format.GetAbbreviatedMonthName(month) : monthNames[month - 1];
+        }
+
+        /// <summary>The day name, printed by "dddd".</summary>
+        public string GetDayName(DayOfWeek dayOfWeek)
+        {
+            return format != null ? format.GetDayName(dayOfWeek) : dayNames[(int)dayOfWeek];
+        }
+
+        /// <summary>The short day name, printed by "ddd". The table has the same short names as full names.</summary>
+        public string GetAbbreviatedDayName(DayOfWeek dayOfWeek)
+        {
+            return format != null ? format.GetAbbreviatedDayName(dayOfWeek) : dayNames[(int)dayOfWeek];
         }
 
         /// <summary>

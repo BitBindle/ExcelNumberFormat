@@ -122,10 +122,12 @@ namespace ExcelNumberFormat.Tests
 
             Assert.AreEqual("", Format(Date, "[$-40409]ggg"));
 
-            // For the other calendars, the era is that of the culture. These texts are not verified with Excel.
+            // Excel shows no era for the calendars 1 and 9. CalendarNameTests has more calendars.
+            Assert.AreEqual("", Format(Date, "[$-10409]ggg"));
+            Assert.AreEqual("", Format(Date, "[$-90409]ggg"));
+
+            // Without a calendar, the era is that of the culture. This text is not verified with Excel.
             Assert.AreEqual("A.D.", Format(Date, "ggg"));
-            Assert.AreEqual("A.D.", Format(Date, "[$-10409]ggg"));
-            Assert.AreEqual("A.D.", Format(Date, "[$-90409]ggg"));
         }
 
         [Test]
@@ -138,7 +140,7 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("25-06-15", Format(18429, "[$-30409]yyyy-mm-dd"));
             Assert.AreEqual("282-01-01", Format(146099, "[$-30409]yyyy-mm-dd"));
 
-            // The digit system does not change the era. The text is not verified with Excel.
+            // The digit system does not change the era
             Assert.AreEqual("令和８", Format(Date, "[$-1D000411]ggge"));
 
             // No era of the table has this date, so the year is Gregorian. Excel has no such date.
@@ -171,7 +173,7 @@ namespace ExcelNumberFormat.Tests
         }
 
         // The first list has the short names of ICU 78, and the second list has the names of older versions.
-        // Excel 16 for Windows shows "พ." for Wednesday. The other six texts are not verified with Excel.
+        // Excel 16 for Windows shows the names of the second list.
         [TestCase("อาทิตย์ จันทร์ อังคาร พุธ พฤหัส ศุกร์ เสาร์")]
         [TestCase("อา. จ. อ. พ. พฤ. ศ. ส.")]
         public void TestShortThaiDayNamesWithEachVersionOfIcu(string shortNames)
@@ -201,8 +203,6 @@ namespace ExcelNumberFormat.Tests
         {
             Assert.AreEqual("2569", Format(Date, "[$-70409]B1yyyy"));
             Assert.AreEqual("๒๕๖๙", Format(Date, "[$-D07041E]B2yyyy"));
-
-            // These texts are not verified with Excel
             Assert.AreEqual("2026", Format(Date, "[$-10409]B2yyyy"));
             Assert.AreEqual("08", Format(Date, "[$-30409]B2yyyy"));
             Assert.AreEqual("4359", Format(Date, "[$-50409]B2yyyy"));
@@ -210,12 +210,12 @@ namespace ExcelNumberFormat.Tests
         }
 
         [Test]
-        public void TestCalendarCodeWithAnUnknownCalendarOfTheLocaleCode()
+        public void TestHighBitOfTheCalendarHasNoEffect()
         {
-            // The library does not know the calendar 97 (hexadecimal). The text is not verified with Excel.
-            Assert.AreEqual("11/04/1448", Format(Date, "[$-1970000]B2dd/mm/yyyy;@"));
-            Assert.AreEqual("23/09/2026", Format(Date, "[$-1970000]B1dd/mm/yyyy;@"));
-            Assert.AreEqual("23/09/2026", Format(Date, "[$-1970000]dd/mm/yyyy;@"));
+            // Excel 16 for Windows shows 1448-04-12 for [$-970409]B1yyyy-mm-dd and [$-970409]B2yyyy-mm-dd, the date of the calendar 17 (hexadecimal)
+            Assert.AreEqual("12/04/1448", Format(Date, "[$-1970000]B2dd/mm/yyyy;@"));
+            Assert.AreEqual("12/04/1448", Format(Date, "[$-1970000]B1dd/mm/yyyy;@"));
+            Assert.AreEqual("12/04/1448", Format(Date, "[$-1970000]dd/mm/yyyy;@"));
         }
 
         [Test]

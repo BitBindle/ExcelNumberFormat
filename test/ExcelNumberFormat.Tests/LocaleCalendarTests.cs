@@ -364,21 +364,20 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(expected, Format(value, format));
         }
 
-        [TestCase(1, "[$-E0409]yyyy-mm-dd|mmmm", "1900-01-01|January")]
-        [TestCase(18429, "[$-F0409]yyyy-mm-dd|mmmm", "1950-06-15|June")]
-        [TestCase(65016, "[$-120409]yyyy-mm-dd|mmmm", "2078-01-01|January")]
-        [TestCase(2958465, "[$-110409]yyyy-mm-dd|mmmm", "9999-12-31|December")]
-        [TestCase(146099, "[$-80409]yyyy-mm-dd|mmmm", "2300-01-01|January")]
-        public void TestDatesOutsideTheTablesStayGregorian(double value, string format, string expected)
+        [TestCase(1, "[$-E0409]yyyy-mm-dd", "1899-12-16")]
+        [TestCase(18429, "[$-F0409]yyyy-mm-dd", "1950-05-17")]
+        [TestCase(65016, "[$-120409]yyyy-mm-dd", "2077-12-02")]
+        [TestCase(2958465, "[$-110409]yyyy-mm-dd", "9999-11-26")]
+        [TestCase(146099, "[$-80409]yyyy-mm-dd", "6060-04-14")]
+        public void TestDatesOutsideTheTables(double value, string format, string expected)
         {
-            // Excel 16 for Windows shows 1899-12-16, 1950-05-17, 2077-12-02, 9999-11-26 and 6060-04-14 for these dates.
-            // These are not the dates of the calendars, and no rule for them is known.
+            // Excel 16 for Windows shows these dates. They are not the dates of the calendars, because Excel repeats its tables.
             Assert.AreEqual(expected, Format(value, format));
         }
 
         [TestCase("[$-E0000]yyyy-mm-dd", typeof(JapaneseLunisolarCalendar), 1960, 1, 28, 2050, 1, 22)]
         [TestCase("[$-F0000]yyyy-mm-dd", typeof(ChineseLunisolarCalendar), 1960, 1, 28, 2050, 1, 22)]
-        [TestCase("[$-80000]yyyy-mm-dd", typeof(HebrewCalendar), 1583, 1, 1, 2239, 9, 29)]
+        [TestCase("[$-80000]yyyy-mm-dd", typeof(HebrewCalendar), 1583, 1, 1, 2238, 11, 7)]
         [TestCase("[$-160000]yyyy-mm-dd", typeof(PersianCalendar), 1893, 3, 21, 2200, 12, 31)]
         [TestCase("[$-170000]yyyy-mm-dd", typeof(UmAlQuraCalendar), 1900, 4, 30, 2029, 5, 13)]
         public void TestDatesOfEachDay(string code, Type type, int year, int month, int day, int lastYear, int lastMonth, int lastDay)
@@ -392,6 +391,10 @@ namespace ExcelNumberFormat.Tests
                 // JapaneseLunisolarCalendar counts the years of an era. Its year starts between January 20 and February 20.
                 var expectedMonth = calendar.GetMonth(date);
                 var expectedYear = calendar is JapaneseLunisolarCalendar ? (expectedMonth > 10 && date.Month < 3 ? date.Year - 1 : date.Year) : calendar.GetYear(date);
+                // Excel has 29 days in the month 6 of 1989 and 30 days in the month 7. CalendarDateTests has its results.
+                if (calendar is ChineseLunisolarCalendar && expectedYear == 1989 && (expectedMonth == 6 || expectedMonth == 7))
+                    continue;
+
                 var expected = expectedYear.ToString("D4") + "-" + expectedMonth.ToString("D2") + "-" + calendar.GetDayOfMonth(date).ToString("D2");
                 var actual = format.Format(date, CultureInfo.InvariantCulture);
                 if (actual != expected)
@@ -403,19 +406,24 @@ namespace ExcelNumberFormat.Tests
         public void TestDaysAroundTheTables()
         {
             // The first and the last day of a table and the days next to them
-            Assert.AreEqual("1960-01-27", Format(new DateTime(1960, 1, 27), "[$-E0000]yyyy-mm-dd"));
+            Assert.AreEqual("1960-13-15", Format(new DateTime(1960, 1, 27), "[$-E0000]yyyy-mm-dd"));
             Assert.AreEqual("1960-01-01", Format(new DateTime(1960, 1, 28), "[$-E0000]yyyy-mm-dd"));
             Assert.AreEqual("2049-12-29", Format(new DateTime(2050, 1, 22), "[$-E0000]yyyy-mm-dd"));
-            Assert.AreEqual("2050-01-23", Format(new DateTime(2050, 1, 23), "[$-E0000]yyyy-mm-dd"));
-            Assert.AreEqual("5999-13-29", Format(new DateTime(2239, 9, 29), "[$-80000]yyyy-mm-dd"));
-            Assert.AreEqual("2239-09-30", Format(new DateTime(2239, 9, 30), "[$-80000]yyyy-mm-dd"));
+            Assert.AreEqual("2050-01-01", Format(new DateTime(2050, 1, 23), "[$-E0000]yyyy-mm-dd"));
+
+            // Excel starts the Hebrew year 6000 on 2239-09-24. The first difference from HebrewCalendar of .NET is on 2238-11-08.
+            Assert.AreEqual("5999-02-29", Format(new DateTime(2238, 11, 7), "[$-80000]yyyy-mm-dd"));
+            Assert.AreEqual("5999-03-01", Format(new DateTime(2238, 11, 8), "[$-80000]yyyy-mm-dd"));
+            Assert.AreEqual("5999-13-29", Format(new DateTime(2239, 9, 23), "[$-80000]yyyy-mm-dd"));
+            Assert.AreEqual("6000-01-01", Format(new DateTime(2239, 9, 24), "[$-80000]yyyy-mm-dd"));
             Assert.AreEqual("1893-03-20", Format(new DateTime(1893, 3, 20), "[$-160000]yyyy-mm-dd"));
 
             // Outside its table, the Umm al-Qura calendar has the dates of the Hijri calendar, as Excel shows for 1900-01-01 and 2050-01-01
             foreach (var date in new[] { new DateTime(1900, 4, 29), new DateTime(2029, 5, 14) })
                 Assert.AreEqual(Format(date, "[$-60000]yyyy-mm-dd"), Format(date, "[$-170000]yyyy-mm-dd"));
 
-            // The Hijri calendar and the calendar of India start later than DateTime
+            // The Hijri calendar and the calendar of India start later than DateTime. The lunar calendars have no year before the year 1.
+            Assert.AreEqual("0001-01-01", Format(DateTime.MinValue, "[$-E0000]yyyy-mm-dd"));
             Assert.AreEqual("0600-01-01", Format(new DateTime(600, 1, 1), "[$-170000]yyyy-mm-dd"));
             Assert.AreEqual("0001-01-01", Format(DateTime.MinValue, "[$-100000]yyyy-mm-dd"));
             Assert.AreEqual("0078-12-31", Format(new DateTime(78, 12, 31), "[$-100000]yyyy-mm-dd"));
@@ -465,9 +473,9 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestDaysThatTheGregorianCalendarDoesNotHave()
         {
-            // 0/1/1900 and 29/2/1900 have the date of the next day, as with the calendar code B2. The texts are not verified with Excel.
-            Assert.AreEqual(Format(1, "[$-160000]yyyy-mm-dd"), Format(0, "[$-160000]yyyy-mm-dd"));
-            Assert.AreEqual(Format(61, "[$-100000]yyyy-mm-dd"), Format(60, "[$-100000]yyyy-mm-dd"));
+            // Excel 16 for Windows shows the date of the next day for 0/1/1900. It gives #VALUE! for 29/2/1900, and the library shows the value as text.
+            Assert.AreEqual("1278-10-11", Format(0, "[$-160409]yyyy-mm-dd"));
+            Assert.AreEqual("60", Format(60, "[$-100409]yyyy-mm-dd"));
 
             // The calendars with Gregorian dates keep the day
             Assert.AreEqual("1900-02-29", Format(60, "[$-140000]yyyy-mm-dd"));
@@ -476,9 +484,11 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestOtherCodesOfTheCalendars()
         {
+            // Excel 16 for Windows shows 5787 for =TEXT(46288.5625,"[$-80409]e")
+            Assert.AreEqual("5787", Format(46288.5625, "[$-80409]e"));
+
             // These texts are not verified with Excel
             Assert.AreEqual("一", Format(46037, "[$-40409]mmmmm"));
-            Assert.AreEqual("2026", Format(46037, "[$-80409]e"));
             Assert.AreEqual("5786", Format(46037, "[$-80409]B2yyyy"));
             Assert.AreEqual("23/09/2026", Format(46288, "[$-150000]B1dd/mm/yyyy"));
             Assert.AreEqual("11/04/1448", Format(46288, "[$-150000]B2dd/mm/yyyy"));
