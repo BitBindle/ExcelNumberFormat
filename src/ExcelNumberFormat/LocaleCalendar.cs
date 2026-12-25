@@ -116,13 +116,12 @@ namespace ExcelNumberFormat
         };
 
         // The names in the language of the calendar. Excel shows them for the locale codes [$-8040D], [$-160429] and [$-100439].
-        // The names of the month 2 and of the two months Adar of a leap year are not verified with Excel. .NET gives them.
         private static readonly string[] NativeHebrewMonths = {
-            "תשרי", "חשוון", "כסלו", "טבת", "שבט", "אדר",
+            "תשרי", "חשון", "כסלו", "טבת", "שבט", "אדר",
             "ניסן", "אייר", "סיון", "תמוז", "אב", "אלול"
         };
 
-        private static readonly string[] NativeHebrewLeapMonths = { "אדר", "אדר ב׳" };
+        private static readonly string[] NativeHebrewLeapMonths = { "אדר א", "אדר ב" };
 
         private static readonly string[] ShortNativeHebrewDays = {
             "א", "ב", "ג", "ד", "ה", "ו", "ש"
@@ -149,15 +148,6 @@ namespace ExcelNumberFormat
         private static readonly string[] NativeSakaDays = {
             "रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"
         };
-
-        /// <summary>
-        /// True if the library shows the dates or the names of the calendar. Such a calendar of a locale code replaces the codes B1 and B2.
-        /// Excel shows Gregorian dates for the values 2, 13 and 21, so these values have no effect here.
-        /// </summary>
-        public static bool IsKnown(int calendar)
-        {
-            return calendar >= Gregorian && calendar <= UmAlQura && calendar != 2 && calendar != 13 && calendar != 21;
-        }
 
         /// <summary>
         /// The date in a calendar that has its own dates, years or month names. False for another calendar, and for a date before the start of the calendar.
@@ -188,9 +178,9 @@ namespace ExcelNumberFormat
             switch (calendar)
             {
                 case Hijri:
-                    return TryGetHijriDate(days, HijriLeapYear16, ref year, ref month, ref day);
+                    return TryGetHijriDate(days, ref year, ref month, ref day);
                 case UmAlQura:
-                    return TryGetUmAlQuraDate(days, ref year, ref month, ref day) || TryGetHijriDate(days, HijriLeapYear15, ref year, ref month, ref day);
+                    return TryGetUmAlQuraDate(days, ref year, ref month, ref day) || TryGetHijriDate(days, ref year, ref month, ref day);
                 case Hebrew:
                     return TryGetHebrewDate(days, ref year, ref month, ref day);
                 case JapaneseLunar:
@@ -219,14 +209,14 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// False if Excel gives #VALUE! for the date. Excel 16 for Windows does this for 29/2/1900, which the Gregorian calendar does not have.
-        /// It also does this for 31/12/9999 in the Hebrew calendar, but not for 8/5/9944. The code assumes that the Hebrew year that starts in 9999 has no dates.
+        /// It also does this for 31/12/9999 in the Hebrew calendar, but not for 1/12/9999.
         /// </summary>
         public static bool HasDate(int calendar, ExcelDateTime date)
         {
             if (!HasOwnDates(calendar))
                 return true;
 
-            return date.AdjustDaysPost <= 0 && (calendar != Hebrew || date.AdjustedDateTime.Ticks / TimeSpan.TicksPerDay < HebrewEndDay);
+            return date.AdjustDaysPost <= 0 && (calendar != Hebrew || date.AdjustedDateTime < HebrewEndDate);
         }
 
         /// <summary>
@@ -235,6 +225,15 @@ namespace ExcelNumberFormat
         public static bool HasHijriMonths(int calendar)
         {
             return calendar == Hijri || calendar == UmAlQura;
+        }
+
+        /// <summary>
+        /// The month and day names of the calendar are those of the user if the locale code has no language.
+        /// Excel 16 for Windows shows "July|Wednesday" for =TEXT(46288,"[$-160000]mmmm|dddd"). It has Thai names for [$-70000] and Arabic names for [$-60000].
+        /// </summary>
+        public static bool NeedsLanguage(int calendar)
+        {
+            return calendar == Hebrew || calendar == Saka || calendar == Persian;
         }
 
         /// <summary>
@@ -252,7 +251,7 @@ namespace ExcelNumberFormat
         /// <param name="year">The year in the calendar.</param>
         /// <param name="month">The month in the calendar, from 1.</param>
         /// <param name="abbreviated">True for the code mmm.</param>
-        /// <param name="isNative">True if the locale code has the language of the calendar: Hebrew, Persian, or Hindi for the calendar of India.</param>
+        /// <param name="isNative">True for the names in the language of the calendar: Hebrew, Persian, or Hindi for the calendar of India.</param>
         public static string GetMonthName(int calendar, int year, int month, bool abbreviated, bool isNative)
         {
             switch (calendar)
@@ -316,35 +315,32 @@ namespace ExcelNumberFormat
 
         private static readonly long HijriEpochDay = GetDay(622, 7, 18);
 
-        // The years 2, 5, 7, 10, 13, 16, 18, 21, 24, 26 and 29 of each 30 Hijri years have 355 days, and the other years have 354 days.
-        // Excel 16 for Windows shows 1456-07-11 for 2034-09-24 with the calendar 23. Then the year 15 of the 30 years has 355 days, not the year 16.
-        private const int HijriLeapYear16 = 3;
-        private const int HijriLeapYear15 = 4;
-
         /// <summary>
-        /// The date in the tabular Hijri calendar of Windows (CAL_HIJRI), which HijriCalendar of .NET also gives with no adjustment.
-        /// The argument leapYear is HijriLeapYear16 for that calendar.
+        /// The date in the tabular Hijri calendar of Excel. The years 2, 5, 7, 10, 13, 15, 18, 21, 24, 26 and 29 of each 30 years have 355 days, and the other years have 354 days.
+        /// HijriCalendar of .NET has the long year 16, not 15. Excel 16 for Windows shows 1456-07-11 for 2034-09-24, one day before the date of .NET.
+        /// The results of Excel for this rule are in the years 1455 and 1456. The other groups of 30 years follow from that.
         /// False for a date before the start of the calendar.
         /// </summary>
-        private static bool TryGetHijriDate(long days, int leapYear, ref int year, ref int month, ref int day)
+        private static bool TryGetHijriDate(long days, ref int year, ref int month, ref int day)
         {
             days -= HijriEpochDay;
             if (days < 0)
                 return false;
 
-            // Each 30 years have 10631 days. The formulas give the date with HijriLeapYear16. With HijriLeapYear15, the year 16 starts one day later.
+            // Each 30 years have 10631 days. The formula for the year has the long year 16, so the last day of the year 15 needs a correction.
             year = (int)((30 * days + 10646) / 10631);
-            if (days < GetHijriDaysBefore(year, 1, leapYear))
+            if (days < GetHijriDaysBefore(year, 1))
                 year--;
-            month = (int)((11 * (days - GetHijriDaysBefore(year, 1, leapYear)) + 330) / 325);
-            day = (int)(days - GetHijriDaysBefore(year, month, leapYear)) + 1;
+
+            month = (int)((11 * (days - GetHijriDaysBefore(year, 1)) + 330) / 325);
+            day = (int)(days - GetHijriDaysBefore(year, month)) + 1;
             return true;
         }
 
-        private static long GetHijriDaysBefore(int year, int month, int leapYear)
+        private static long GetHijriDaysBefore(int year, int month)
         {
             // The months have 30 and 29 days in turn, and the last month of a long year has 30
-            return 29L * (month - 1) + (6 * month - 1) / 11 + (year - 1) * 354L + (leapYear + 11L * year) / 30;
+            return 29L * (month - 1) + (6 * month - 1) / 11 + (year - 1) * 354L + (4 + 11L * year) / 30;
         }
 
         private const int UmAlQuraFirstYear = 1318;
@@ -421,8 +417,7 @@ namespace ExcelNumberFormat
         // January 1 of the year 1 is in the year 3761
         private const int HebrewYearOffset = 3760;
 
-        // The Hebrew new year of 9999
-        private static readonly long HebrewEndDay = GetDay(9999, 1, 1) + GetHebrewDaysToNewYear(9999);
+        private static readonly DateTime HebrewEndDate = new DateTime(9999, 12, 31);
 
         /// <summary>
         /// Excel 16 for Windows has the Hebrew dates of the 654 years from 1585 to 2238, and repeats them for the later years.
@@ -443,15 +438,17 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// The date in the Hebrew calendar of Excel. False for a date after the Hebrew new year of 9999.
-        /// In 2300, Excel shows the dates after February one day later than this method. No rule for that is known.
+        /// The date in the Hebrew calendar of Excel.
         /// </summary>
         private static bool TryGetHebrewDate(long days, ref int year, ref int month, ref int day)
         {
-            if (days >= HebrewEndDay)
-                return false;
-
             var dayOfYear = (int)(days - GetDay(year, 1, 1));
+
+            // After the years of the table, Excel counts a February 29 also in a century year without this day.
+            // It shows 6060-06-15 for 2300-03-01. For 2400 and 2800, which are leap years, the dates have no such gap.
+            if (year > 2238 && year % 100 == 0 && !DateTime.IsLeapYear(year) && dayOfYear >= 31 + 28)
+                dayOfYear++;
+
             var daysToNewYear = GetHebrewDaysToNewYear(year);
             if (dayOfYear >= daysToNewYear)
             {

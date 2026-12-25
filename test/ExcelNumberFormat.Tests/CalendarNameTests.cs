@@ -119,6 +119,73 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(expected, Format(46288.5625, format));
         }
 
+        // The library shows a value for which Excel gives #VALUE! as text. The language of the computer is English.
+        [TestCase("[$-8040D]mmm|mmmm|yyyy-mm-dd", 46310, "חשון|חשון|5787-02-04")]
+        [TestCase("[$-8040D]mmm|mmmm|yyyy-mm-dd", 46438, "אדר א|אדר א|5787-06-13")]
+        [TestCase("[$-8040D]mmm|mmmm|yyyy-mm-dd", 46466, "אדר ב|אדר ב|5787-07-11")]
+        [TestCase("[$-8040D]mmm|mmmm|yyyy-mm-dd", 46082, "אדר|אדר|5786-06-12")]
+        [TestCase("[$-80409]mmm|mmmm|yyyy-mm-dd", 46310, "Cheshvan|Cheshvan|5787-02-04")]
+        [TestCase("[$-80409]mmm|mmmm|yyyy-mm-dd", 46438, "AdarI|AdarI|5787-06-13")]
+        [TestCase("[$-80409]mmm|mmmm|yyyy-mm-dd", 46466, "AdarII|AdarII|5787-07-11")]
+        [TestCase("[$-E0409]e|yy|yyyy|ggg", 46069, "2025|25|2025|")]
+        [TestCase("[$-E0409]e|yy|yyyy|ggg", 46288, "2026|26|2026|")]
+        [TestCase("[$-F0409]e|yy|yyyy|ggg", 46069, "2025|25|2025|")]
+        [TestCase("[$-F0409]e|yy|yyyy|ggg", 46288, "2026|26|2026|")]
+        [TestCase("[$-100409]e|yy|yyyy|ggg", 46069, "1947|47|1947|")]
+        [TestCase("[$-100409]e|yy|yyyy|ggg", 46288, "1948|48|1948|")]
+        [TestCase("[$-110409]e|yy|yyyy|ggg", 46069, "2025|25|2025|")]
+        [TestCase("[$-110409]e|yy|yyyy|ggg", 46288, "2026|26|2026|")]
+        [TestCase("[$-120409]e|yy|yyyy|ggg", 46069, "2025|25|2025|")]
+        [TestCase("[$-120409]e|yy|yyyy|ggg", 46288, "2026|26|2026|")]
+        [TestCase("[$-130409]e|yy|yyyy|ggg", 46069, "2025|25|2025|")]
+        [TestCase("[$-130409]e|yy|yyyy|ggg", 46288, "2026|26|2026|")]
+        [TestCase("[$-140409]e|yy|yyyy|ggg", 46069, "2026|26|2026|")]
+        [TestCase("[$-140409]e|yy|yyyy|ggg", 46288, "2026|26|2026|")]
+        [TestCase("[$-170409]e|yy|yyyy|ggg", 46069, "1447|47|1447|")]
+        [TestCase("[$-170409]e|yy|yyyy|ggg", 46288, "1448|48|1448|")]
+        [TestCase("[$-ar-SA]B2yyyy-mm-dd|mmmm", 46288, "2026-09-23|سبتمبر")]
+        [TestCase("[$-en-US]B2yyyy-mm-dd|mmmm", 46288, "2026-09-23|September")]
+        [TestCase("[$-400]B2yyyy-mm-dd|mmmm", 46288, "2026-09-23|September")]
+        [TestCase("[$-800]B2yyyy-mm-dd|mmmm", 46288, "2026-09-23|September")]
+        [TestCase("[$-2000000]B2yyyy-mm-dd|mmmm", 46288, "٢٠٢٦-٠٩-٢٣|September")]
+        [TestCase("[$-D0000]B2yyyy-mm-dd|mmmm", 46288, "2026-09-23|September")]
+        [TestCase("[$-1970000]B2dd/mm/yyyy;@", 46288, "12/04/1448")]
+        [TestCase("[$-1970000]B1dd/mm/yyyy;@", 46288, "12/04/1448")]
+        [TestCase("[$-60000]B1yyyy-mm-dd", 46288, "1448-04-11")]
+        [TestCase("[$-160407]mmmm|dddd", 46288, "مهر|چهارشنبه")]
+        [TestCase("[$-100407]mmmm|dddd", 46288, "Asvina|Budhavara")]
+        [TestCase("[$-407]B2yyyy-mm-dd", 46288, "2026-09-23")]
+        [TestCase("[$-80000]mmmm|dddd", 46288, "January|Wednesday")]
+        [TestCase("[$-80407]mmmm|dddd", 46288, "Tishrei|Yom Revi'i")]
+        [TestCase("[$-160000]mmmm|dddd", 46288, "July|Wednesday")]
+        [TestCase("[$-100000]mmmm|dddd", 46288, "July|Wednesday")]
+        [TestCase("[$-110409]yyyy-mm-dd", 0, "1899-12-16")]
+        [TestCase("[$-110409]yyyy-mm-dd", 60, "60")]
+        [TestCase("[$-120409]yyyy-mm-dd", 0, "1899-12-16")]
+        [TestCase("[$-120409]yyyy-mm-dd", 60, "60")]
+        [TestCase("[$-130409]yyyy-mm-dd", 0, "1899-12-16")]
+        [TestCase("[$-130409]yyyy-mm-dd", 60, "60")]
+        [TestCase("[$-140409]yyyy-mm-dd", 0, "1900-01-00")]
+        [TestCase("[$-140409]yyyy-mm-dd", 60, "1900-02-29")]
+        [TestCase("[$-60409]h:mm", 60.5, "60.5")]
+        [TestCase("[$-60409][h]", 60.5, "1452")]
+        [TestCase("[$-60409]dddd", 60.5, "60.5")]
+        [TestCase("[$-60409]yy h:mm", 60.5, "60.5")]
+        [TestCase("B2d", 60.5, "60.5")]
+        public void TestOtherCodes(string format, double value, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        [Test]
+        public void TestNamesOfTheCultureOfTheCall()
+        {
+            // Without a language in the locale code, Excel shows the names of its computer for the calendars 8, 16 and 22.
+            // The results are English. The texts for another culture and for the month 13 are not verified with Excel.
+            Assert.AreEqual("Januar|Mittwoch", Format(46288, "[$-80000]mmmm|dddd", "de-DE"));
+            Assert.AreEqual("December", Format(new System.DateTime(2027, 9, 10), "[$-80000]mmmm"));
+        }
+
         [Test]
         public void TestTextsThatAreNotVerifiedWithExcel()
         {
@@ -130,19 +197,11 @@ namespace ExcelNumberFormat.Tests
             // Another language keeps the name of its culture
             Assert.AreEqual("Montag", Format(46286, "[$-407]dddd"));
 
-            // The names of these calendars in a language that is not that of the calendar are the names for English
-            Assert.AreEqual("Tishrei Yom Revi'i", Format(46288, "[$-80407]mmmm dddd"));
-            Assert.AreEqual("Mehr Chahārshanbeh", Format(46288, "[$-160407]mmmm dddd"));
-            Assert.AreEqual("Asvina Budhavara", Format(46288, "[$-100407]mmmm dddd"));
-
-            // The Hebrew names of Cheshvan and of the two months Adar of a leap year
-            Assert.AreEqual("חשוון", Format(new System.DateTime(2026, 10, 15), "[$-8040D]mmmm"));
-            Assert.AreEqual("אדר", Format(new System.DateTime(2027, 2, 20), "[$-8040D]mmmm"));
-            Assert.AreEqual("אדר ב׳", Format(new System.DateTime(2027, 3, 20), "[$-8040D]mmmm"));
+            // The Hebrew names after the two months Adar of a leap year
             Assert.AreEqual("ניסן", Format(new System.DateTime(2027, 4, 22), "[$-8040D]mmmm"));
 
-            // The lunar calendars show the year of the calendar for e, as the calendars 6, 8 and 22 do
-            Assert.AreEqual("2025", Format(46069, "[$-F0409]e"));
+            // A code without a locale id keeps the calendar code
+            Assert.AreEqual("€1448", Format(46288, "[$€]B2yyyy"));
         }
 
         [Test]

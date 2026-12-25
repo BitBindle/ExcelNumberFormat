@@ -36,12 +36,12 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Excel shows the Thai year for [$-70409]B1yyyy, so the calendar of the locale code comes before the calendar code.
-        /// It shows a Gregorian date for [$-409]B2yyyy and [$-401]B2yyyy, so a calendar code has no effect with a language.
+        /// It shows a Gregorian date for [$-409]B2yyyy, [$-400]B2yyyy and [$-2000000]B2yyyy, so a calendar code has no effect with a locale code.
         /// </summary>
         private static int GetCalendar(WindowsLanguageCodeIdentifier localeIdentifier, string calendarCode)
         {
             var calendar = localeIdentifier != null ? localeIdentifier.Calendar : 0;
-            if (calendarCode == null || LocaleCalendar.IsKnown(calendar) || localeIdentifier != null && localeIdentifier.HasLanguage)
+            if (calendarCode == null || localeIdentifier != null && localeIdentifier.HasLocale)
                 return calendar;
 
             return calendarCode[1] == '2' ? LocaleCalendar.Hijri : LocaleCalendar.Gregorian;
