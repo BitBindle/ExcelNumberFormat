@@ -190,7 +190,7 @@ namespace ExcelNumberFormat.Tests
 
             Assert.AreEqual("September|Wed|Wednesday", Format(46288, "[$-140000]mmmm|ddd|dddd"));
 
-            // The month 13 of the Hebrew calendar has no name. Excel has no result for mmmmm.
+            // The month 13 of the Hebrew calendar has no name. For mmmmm, Excel shows the character U+0000. The library shows no text.
             Assert.AreEqual("Dec|December|5787-12-17", Format(46619, "[$-80000]mmm|mmmm|yyyy-mm-dd"));
             Assert.AreEqual("||5787-13-18", Format(46650, "[$-80000]mmm|mmmm|yyyy-mm-dd"));
             Assert.AreEqual("|", Format(46650, "[$-80000]mmmmm|"));

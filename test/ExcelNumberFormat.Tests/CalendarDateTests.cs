@@ -302,7 +302,13 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("13760-04-21", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958464, CultureInfo.InvariantCulture));
             Assert.AreEqual("13760-04-22", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958465, CultureInfo.InvariantCulture));
 
-            // Excel gives #VALUE! for 9999-12-31 if the format also has the month name
+            // Excel gives #VALUE! for 9999-12-30 and 9999-12-31 if the format has the month name. The day name has a value.
+            // The text for 9999-12-29 is not verified with Excel.
+            Assert.AreEqual("Tevet", new NumberFormat("[$-80409]mmmm").Format(2958463, CultureInfo.InvariantCulture));
+            Assert.AreEqual("2958464", new NumberFormat("[$-80409]mmmm").Format(2958464, CultureInfo.InvariantCulture));
+            Assert.AreEqual("2958465", new NumberFormat("[$-80409]mmmm").Format(2958465, CultureInfo.InvariantCulture));
+            Assert.AreEqual("Yom Shishi", new NumberFormat("[$-80409]dddd").Format(2958465, CultureInfo.InvariantCulture));
+            Assert.AreEqual("April", new NumberFormat("[$-80000]mmmm").Format(2958465, CultureInfo.InvariantCulture));
             Assert.AreEqual("2958465", new NumberFormat("[$-80409]yyyy-mm-dd|mmmm").Format(2958465, CultureInfo.InvariantCulture));
         }
     }

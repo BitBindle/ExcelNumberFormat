@@ -61,9 +61,9 @@ namespace ExcelNumberFormat
         private static readonly object NoCulture = new object();
 
         /// <summary>
-        /// The built-in month and day names of a Hijri date for the calendar and the language, kept by the formatter. Null until the formatter looks them up.
+        /// The built-in month and day names for the calendar and the language, kept by the formatter. Null until the formatter looks them up.
         /// </summary>
-        internal HijriNames HijriNames { get; set; }
+        internal CalendarNames CalendarNames { get; set; }
 
         private object culture;
 

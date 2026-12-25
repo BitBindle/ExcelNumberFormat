@@ -8,7 +8,7 @@ namespace ExcelNumberFormat.Tests
     /// Excel 16 for Windows gives these texts for =TEXT(serial, format), in the 1900 date system.
     /// </summary>
     [TestFixture]
-    public class HijriNameTests
+    public class CalendarNamesOfLanguagesTests
     {
         // A day in each month of the Hijri year 1448. The first seven days are a Sunday, a Monday and so on.
         static readonly int[] Serials = { 46201, 46230, 46259, 46288, 46317, 46346, 46375, 46404, 46433, 46462, 46491, 46527 };
@@ -219,53 +219,95 @@ namespace ExcelNumberFormat.Tests
                 Assert.AreEqual(expected, Format(46288, "[$-" + calendar + language + "]mmm|mmmm|ddd|dddd"), language);
         }
 
-        [TestCase("[$-170401]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46201, "1448-01-13|محرم|محرم|الأحد|الأحد")]
-        [TestCase("[$-170401]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46230, "1448-02-13|صفر|صفر|الإثنين|الإثنين")]
-        [TestCase("[$-170401]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46259, "1448-03-12|ربيع\u00A0الأول|ربيع\u00A0الأول|الثلاثاء|الثلاثاء")]
-        [TestCase("[$-170401]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46288, "1448-04-12|ربيع\u00A0الثاني|ربيع\u00A0الثاني|الأربعاء|الأربعاء")]
-        [TestCase("[$-170401]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46317, "1448-05-11|جمادى\u00A0الأولى|جمادى\u00A0الأولى|الخميس|الخميس")]
-        [TestCase("[$-170401]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46346, "1448-06-10|جمادى\u00A0الثانية|جمادى\u00A0الثانية|الجمعة|الجمعة")]
-        [TestCase("[$-170401]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46375, "1448-07-10|رجب|رجب|السبت|السبت")]
-        [TestCase("[$-170407]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46201, "1448-01-13|Muharram|Muharram|AlAhad|AlAhad")]
-        [TestCase("[$-170407]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46230, "1448-02-13|Safar|Safar|AlEthnien|AlEthnien")]
-        [TestCase("[$-170407]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46259, "1448-03-12|Rabi' Awwal|Rabi' Awwal|AthThulatha|AthThulatha")]
-        [TestCase("[$-170407]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46288, "1448-04-12|Rabi' Thani|Rabi' Thani|AlArbia'a|AlArbia'a")]
-        [TestCase("[$-170407]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46317, "1448-05-11|Jamada El Oula|Jamada El Oula|AlKhamis|AlKhamis")]
-        [TestCase("[$-170407]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46346, "1448-06-10|Jamada El Thaniah|Jamada El Thaniah|AlJumaa|AlJumaa")]
-        [TestCase("[$-170407]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46375, "1448-07-10|Rajab|Rajab|AsSabt|AsSabt")]
-        [TestCase("[$-170409]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46201, "1448-01-13|Muharram|Muharram|AlAhad|AlAhad")]
-        [TestCase("[$-170409]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46230, "1448-02-13|Safar|Safar|AlEthnien|AlEthnien")]
-        [TestCase("[$-170409]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46259, "1448-03-12|Rabi' Awwal|Rabi' Awwal|AthThulatha|AthThulatha")]
-        [TestCase("[$-170409]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46288, "1448-04-12|Rabi' Thani|Rabi' Thani|AlArbia'a|AlArbia'a")]
-        [TestCase("[$-170409]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46317, "1448-05-11|Jamada El Oula|Jamada El Oula|AlKhamis|AlKhamis")]
-        [TestCase("[$-170409]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46346, "1448-06-10|Jamada El Thaniah|Jamada El Thaniah|AlJumaa|AlJumaa")]
-        [TestCase("[$-170409]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46375, "1448-07-10|Rajab|Rajab|AsSabt|AsSabt")]
-        [TestCase("[$-170420]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46201, "1448-01-13|Muharram|Muharram|AlAhad|AlAhad")]
-        [TestCase("[$-170420]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46230, "1448-02-13|Safar|Safar|AlEthnien|AlEthnien")]
-        [TestCase("[$-170420]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46259, "1448-03-12|Rabi' Awwal|Rabi' Awwal|AthThulatha|AthThulatha")]
-        [TestCase("[$-170420]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46288, "1448-04-12|Rabi' Thani|Rabi' Thani|AlArbia'a|AlArbia'a")]
-        [TestCase("[$-170420]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46317, "1448-05-11|Jamada El Oula|Jamada El Oula|AlKhamis|AlKhamis")]
-        [TestCase("[$-170420]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46346, "1448-06-10|Jamada El Thaniah|Jamada El Thaniah|AlJumaa|AlJumaa")]
-        [TestCase("[$-170420]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46375, "1448-07-10|Rajab|Rajab|AsSabt|AsSabt")]
-        [TestCase("[$-170429]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46201, "1448-01-13|محرم|محرم|يکشنبه|يکشنبه")]
-        [TestCase("[$-170429]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46230, "1448-02-13|صفر|صفر|دوشنبه|دوشنبه")]
-        [TestCase("[$-170429]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46259, "1448-03-12|ربيع\u00A0الأول|ربيع\u00A0الأول|سه شنبه|سه شنبه")]
-        [TestCase("[$-170429]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46288, "1448-04-12|ربيع\u00A0الثاني|ربيع\u00A0الثاني|چهار شنبه|چهار شنبه")]
-        [TestCase("[$-170429]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46317, "1448-05-11|جمادى\u00A0الأولى|جمادى\u00A0الأولى|پنجشنبه|پنجشنبه")]
-        [TestCase("[$-170429]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46346, "1448-06-10|جمادى\u00A0الثانية|جمادى\u00A0الثانية|جمعه|جمعه")]
-        [TestCase("[$-170429]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46375, "1448-07-10|رجب|رجب|شنبه|شنبه")]
-        [TestCase("[$-17048C]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46201, "1448-01-13|محرم|محرم|الأحد|الأحد")]
-        [TestCase("[$-17048C]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46230, "1448-02-13|صفر|صفر|الإثنين|الإثنين")]
-        [TestCase("[$-17048C]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46259, "1448-03-12|ربيع\u00A0الأول|ربيع\u00A0الأول|الثلاثاء|الثلاثاء")]
-        [TestCase("[$-17048C]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46288, "1448-04-12|ربيع\u00A0الثاني|ربيع\u00A0الثاني|الأربعاء|الأربعاء")]
-        [TestCase("[$-17048C]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46317, "1448-05-11|جمادى\u00A0الأولى|جمادى\u00A0الأولى|الخميس|الخميس")]
-        [TestCase("[$-17048C]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46346, "1448-06-10|جمادى\u00A0الثانية|جمادى\u00A0الثانية|الجمعة|الجمعة")]
-        [TestCase("[$-17048C]yyyy-mm-dd|mmm|mmmm|ddd|dddd", 46375, "1448-07-10|رجب|رجب|السبت|السبت")]
-        public void TestUmAlQuraNames(string format, int value, string expected)
+        // The locale ids of the languages with the same names, and the names of the months and days in the Umm al-Qura calendar.
+        // For the languages that have the English Hijri names, Excel results exist for one date. For 0407 and 0409, they exist for seven dates.
+        [TestCase("0401 041C 041F 0421 042C 043E 0442 0443 0445 045F 0462 0463 0465 046A 0473 048C 0801 083E 0845 0846 0859 0867 0873 0C01 1001 105F 1401 1801 180C 1C01 1C0C 2001 200C 2401 2801 280C 2C01 3001 3401 340C 3801 380C 3C01 4001 742C 782C 7843 785F",
+            "محرم|صفر|ربيع\u00A0الأول|ربيع\u00A0الثاني|جمادى\u00A0الأولى|جمادى\u00A0الثانية|رجب|شعبان|رمضان|شوال|ذو\u00A0القعدة|ذو\u00A0الحجة",
+            "الأحد|الإثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت")]
+        [TestCase("040C",
+            "Mouharam|Safar|Rabi' Aoual|Rabi' Thani|Jamada El Oula|Jamada El Thaniah|Rajab|Chaaban|Ramadan|Chaoual|Zoul Ki'dah|Zoul Hijjah",
+            "Dimanche|Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi")]
+        [TestCase("0402 0403 0404 0405 0406 0407 0408 0409 040A 040B 040D 040E 040F 0410 0411 0412 0413 0414 0415 0416 0417 0418 0419 041A 041B 041D 041E 0420 0422 0423 0424 0425 0426 0427 0428 042A 042B 042D 042E 042F 0430 0431 0432 0433 0434 0435 0436 0437 0438 0439 043A 043B 043D 043F 0440 0441 0444 0446 0447 0448 0449 044A 044B 044C 044D 044E 044F 0450 0451 0452 0453 0454 0455 0456 0457 045A 045B 045C 045D 045E 0460 0461 0464 0467 0468 046B 046C 046D 046E 046F 0470 0471 0472 0474 0475 0476 0477 0478 047A 047C 047E 0480 0481 0482 0483 0484 0485 0487 0488 0491 0803 0804 0807 0809 080A 080C 0810 0813 0814 0816 0818 0819 081A 081D 0820 082E 0832 083B 083C 0849 085D 085F 0860 0861 086B 0C04 0C07 0C09 0C0A 0C0C 0C1A 0C3B 0C50 0C51 0C6B 1004 1007 1009 100A 100C 101A 103B 1404 1407 1409 140A 140C 141A 143B 1809 180A 181A 183B 1C09 1C0A 1C1A 1C3B 2009 200A 201A 203B 240A 240C 241A 243B 2809 280A 281A 2C09 2C0A 2C0C 2C1A 3009 300A 300C 301A 3409 340A 380A 3C09 3C0A 3C0C 4009 400A 4409 440A 4809 480A 4C09 4C0A 500A 540A 5C0A 641A 681A 6C1A 701A 703B 743B 7804 7814 781A 783B 7850 785D",
+            "Muharram|Safar|Rabi' Awwal|Rabi' Thani|Jamada El Oula|Jamada El Thaniah|Rajab|Sha'ban|Ramadan|Shawwal|Thoul Ki'dah|Thoul Hijjah",
+            "AlAhad|AlEthnien|AthThulatha|AlArbia'a|AlKhamis|AlJumaa|AsSabt")]
+        [TestCase("0429 0492",
+            "محرم|صفر|ربيع\u00A0الأول|ربيع\u00A0الثاني|جمادى\u00A0الأولى|جمادى\u00A0الثانية|رجب|شعبان|رمضان|شوال|ذو\u00A0القعدة|ذو\u00A0الحجة",
+            "يکشنبه|دوشنبه|سه شنبه|چهار شنبه|پنجشنبه|جمعه|شنبه")]
+        public void TestUmAlQuraNamesOfEachLanguage(string languages, string months, string days)
         {
-            Assert.AreEqual(expected, Format(value, format));
+            foreach (var language in languages.Split(' '))
+            {
+                for (var i = 0; i < 12; i++)
+                {
+                    var month = months.Split('|')[i];
+                    var day = days.Split('|')[i % 7];
+                    Assert.AreEqual(month + "|" + month + "|" + day + "|" + day, Format(Serials[i], "[$-17" + language + "]mmm|mmmm|ddd|dddd"), language);
+                }
+            }
         }
 
+        // The locale ids of the languages with the same names, the names of the months and days, and their short names in the Persian calendar
+        [TestCase("040C 080C 0C0C 100C 140C 180C 1C0C 200C 240C 280C 2C0C 300C 340C 380C 3C0C",
+            "Fàrvàrdine|ordibéhécht|khordad|tir|mordàd|shàhŕivàr|méhr|aban|azàr|déy|bàhmàn|ésfànd",
+            "Fàrvàrdine|ordibéhécht|khordad|tir|mordàd|shàhŕivàr|méhr|aban|azàr|déy|bàhmàn|ésfànd",
+            "Yékchanbé|Dochànbé|Séchànbe|Chaharchanbé|Pànjchànbé|Jomé|Chànbe",
+            "Yékchanbé|Dochànbé|Séchànbe|Chaharchanbé|Pànjchànbé|Jomé|Chànbe")]
+        [TestCase("042C 742C 782C",
+            "Fərvərdin|Ürdibehişt|Xürdad|Tir|Mürdad|Şəhrivər|Mehr|Aban|Azər|Day|Bəhmən|İsfənd",
+            "Fər|Üsrd|Xür|Tir|Mür|Şəh|Meh|Abn|Azr|Day|Bəh|İsf",
+            "Bazar|Bazar ertəsi|Çərşənbə axşamı|Çərşənbə|Cümə axşamı|Cümə|Şənbə",
+            "B|B.E|Ç.A|Ç|C.A|C|Ş")]
+        [TestCase("0442",
+            "Farwardin|Ordibeheşt|Hordad|Tir|Mordad|Şahriwar|Mehr|Aban|Azar|Deý|Bahman|Esfand",
+            "Far|Ord|Hor|Tir|Mor|Şah|Meh|Aba|Aza|Deý|Bah|Esf",
+            "Ýekşenbe|Duşenbe|Sişenbe|Çarşenbe|Penşenbe|Anna|Şenbe",
+            "Ýek|Duş|Siş|Çar|Pen|Ann|Şen")]
+        [TestCase("045A",
+            "ܦܪܘܪܕܝܢ|ܐܪܕܝܒܗܫܬ|ܟ݂ܪܕܐܕ|ܬܝܪ|ܐܡܪܕܐܕ|ܫܗܪܝܘܪ|ܡܗܪ|ܐܒܐܢ|ܐܕ݂ܪ|ܕܝ|ܒܗܡܢ|ܐܣܦܢܕ",
+            "ܦܪܘ|ܐܪܕ|ܟܪܕ|ܬܝܪ|ܐܡܕ|ܫܪܝ|ܡܗܪ|ܐܒܢ|ܐܕܪ|ܕܝ|ܒܗܡ|ܐܣܦ",
+            "ܝܟ ܫܢܒܗ|ܕܘܫܢܒܗ|ܕܘܫܢܒܗ|ܔܗܐܪܫܢܒܗ|ܒܢܔ ܫܢܒܗ|ܔܡܥܗ|ܫܢܒܗ",
+            "ܝܟܫ|ܕܘܫ|ܣܗܫ|ܔܗܫ|ܒܢܫ|ܔܡܥ|ܫܢܒ")]
+        [TestCase("0463",
+            "وری|غويی|غبرګولی|چنګاښ|زمری|وږی|تله|لړم|ليندۍ|مرغومی|سلواغه|كب",
+            "وری|غويی|غبرګولی|چنګاښ|زمری|وږی|تله|لړم|ليندۍ|مرغومی|سلواغه|كب",
+            "یکشنبه|دوشنبه|سه\u200Cشنبه|چارشنبه|پنجشنبه|جمعه|شنبه",
+            "یکشنبه|دوشنبه|سه\u200Cشنبه|چارشنبه|پنجشنبه|جمعه|شنبه")]
+        [TestCase("048C",
+            "حمل|ثور|جوزا|سرطان|اسد|سنبله|میزان|عقرب|قوس|جدی|دلو|حوت",
+            "حمل|ثور|جوزا|سرطان|اسد|سنبله|میزان|عقرب|قوس|جدی|دلو|حوت",
+            "یکشنبه|دوشنبه|سه\u200C شنبه|چهار شنبه|پنجشنبه|جمعه|شنبه",
+            "یکشنبه|دوشنبه|سه\u200C شنبه|چهار شنبه|پنجشنبه|جمعه|شنبه")]
+        [TestCase("0492",
+            "خاکەلێوە|گوڵان|جۆزەردان|پووشپەڕ|گەلاوێژ|خەرمانان|ڕەزبەر|گەڵاڕێزان|سەرماوەز|بەفرانبار|ڕێبەندان|ڕەشەمە",
+            "خاکەلێوە|گوڵان|جۆزەردان|پووشپەڕ|گەلاوێژ|خەرمانان|ڕەزبەر|گەڵاڕێزان|سەرماوەز|بەفرانبار|ڕێبەندان|ڕەشەمە",
+            "یەکشەممە|دووشەممە|سێشەممە|چوارشەممە|پێنجشەممە|ھەینی|شەممە",
+            "یەکشەممە|دووشەممە|سێشەممە|چوارشەممە|پێنجشەممە|ھەینی|شەممە")]
+        [TestCase("0429",
+            "فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند",
+            "فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند",
+            "يكشنبه|دوشنبه|سه\u00A0شنبه|چهارشنبه|پنجشنبه|جمعه|شنبه",
+            "يكشنبه|دوشنبه|سه\u00A0شنبه|چهارشنبه|پنجشنبه|جمعه|شنبه")]
+        [TestCase("0409",
+            "Farvardin|Ordibehesht|Khordād|Tir|Mordād|Shahrivar|Mehr|Ᾱban|Ᾱzar|Day|Bahmān|Esfand",
+            "Farvardin|Ordibehesht|Khordād|Tir|Mordād|Shahrivar|Mehr|Ᾱban|Ᾱzar|Day|Bahmān|Esfand",
+            "Yekshanbeh|Doshanbeh|Seshanbeh|Chahārshanbeh|Panjshanbeh|Jom'eh|shanbeh",
+            "Yekshanbeh|Doshanbeh|Seshanbeh|Chahārshanbeh|Panjshanbeh|Jom'eh|shanbeh")]
+        public void TestPersianNamesOfEachLanguage(string languages, string months, string shortMonths, string days, string shortDays)
+        {
+            // A day in each month of the Persian year 1405. The first seven days are a Sunday, a Monday and so on.
+            var serials = new[] { 46117, 46146, 46175, 46204, 46240, 46269, 46298, 46327, 46363, 46392, 46421, 46450 };
+            foreach (var language in languages.Split(' '))
+            {
+                for (var i = 0; i < 12; i++)
+                {
+                    var expected = shortMonths.Split('|')[i] + "|" + months.Split('|')[i] + "|" + shortDays.Split('|')[i % 7] + "|" + days.Split('|')[i % 7];
+                    Assert.AreEqual(expected, Format(serials[i], "[$-16" + language + "]mmm|mmmm|ddd|dddd"), language);
+                }
+            }
+        }
+
+        [TestCase("[$-170401]yyyy-mm-dd", "46201=1448-01-13 46230=1448-02-13 46259=1448-03-12 46288=1448-04-12 46317=1448-05-11 46346=1448-06-10 46375=1448-07-10 46404=1448-08-09 46433=1448-09-08 46462=1448-10-08 46491=1448-11-07 46527=1448-12-14")]
+        [TestCase("[$-160429]yyyy-mm-dd", "46117=1405-01-16 46146=1405-02-14 46175=1405-03-12 46204=1405-04-10 46240=1405-05-15 46269=1405-06-13 46298=1405-07-11 46327=1405-08-10 46363=1405-09-16 46392=1405-10-15 46421=1405-11-14 46450=1405-12-13")]
         // The dates around the end of the long years 1395, 1425 and 1485, and of other years. Each entry is "serial=text".
         [TestCase("[$-60409]yyyy-mm-dd", "38391=1425-12-29 38392=1425-12-30 38393=1426-01-01 38394=1426-01-02 38403=1426-01-11 38432=1426-02-10 38461=1426-03-10 38490=1426-04-09 " +
             "38519=1426-05-09 38548=1426-06-08 38577=1426-07-08 38606=1426-08-07 38635=1426-09-07 38664=1426-10-06 38693=1426-11-06 38722=1426-12-05 " +
@@ -287,20 +329,25 @@ namespace ExcelNumberFormat.Tests
             }
         }
 
-        [Test]
-        public void TestCodeWithoutARegion()
+        [TestCase("[$-60020]mmm|mmmm|ddd|dddd", "ربیع الثانی|ربیع الثانی|بدھ|بدھ")]
+        [TestCase("[$-60029]mmm|mmmm|ddd|dddd", "ربیع الثانی|ربیع الثانی|چهارشنبه|چهارشنبه")]
+        [TestCase("[$-67C67]mmm|mmmm|ddd|dddd", "r. gam|rakki gammu|Ala|Alarba")]
+        [TestCase("[$-67C46]mmm|mmmm|ddd|dddd", "ربیع الثانی|ربیع الثانی|خم|خميس")]
+        [TestCase("[$-67C59]mmm|mmmm|ddd|dddd", "ربیع ii|ربیع الثانی|خم|خميس")]
+        [TestCase("[$-67C28]mmm|mmmm|ddd|dddd", "Рабеъуссонӣ|Рабеъуссонӣ|Чш|Чоршанбе")]
+        [TestCase("[$-67C43]mmm|mmmm|ddd|dddd", "Robi’ us-soniy|Robi’ us-soniy|Pa|chorshanba")]
+        [TestCase("[$-67C5F]mmm|mmmm|ddd|dddd", "Ra-II|Rabiâ al-thani (Rabiâ II)|Aha|Ahad")]
+        [TestCase("[$-67C92]mmm|mmmm|ddd|dddd", "ڕەبیعی دوو|ڕەبیعی دوو|چوارشەممە|چوارشەممە")]
+        public void TestCodeWithoutARegion(string format, string expected)
         {
-            // The code has the names of the default region of the language: 0420, 0429 and 0401. These texts are not verified with Excel.
-            Assert.AreEqual("ربیع الثانی|بدھ", Format(46288, "[$-60020]mmmm|dddd"));
-            Assert.AreEqual("ربیع الثانی|چهارشنبه", Format(46288, "[$-60029]mmmm|dddd"));
-            Assert.AreEqual("ربيع\u00A0الثاني|الأربعاء", Format(46288, "[$-60001]mmmm|dddd"));
+            Assert.AreEqual(expected, Format(46288, format));
         }
 
         [Test]
-        public void TestLanguageThatIsNotInTheTable()
+        public void TestArabicWithoutARegion()
         {
-            // The names are English. 0x7C67 is Fulah in Latin script, without a region. The text is not verified with Excel.
-            Assert.AreEqual("Rabi' Thani|AlArbia'a", Format(46288, "[$-67C67]mmmm|dddd"));
+            // The text is not verified with Excel. It is that of 0401.
+            Assert.AreEqual("ربيع\u00A0الثاني|الأربعاء", Format(46288, "[$-60001]mmmm|dddd"));
         }
 
         [Test]
