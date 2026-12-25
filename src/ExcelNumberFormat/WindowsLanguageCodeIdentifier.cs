@@ -43,6 +43,17 @@ namespace ExcelNumberFormat
         public bool HasLanguage => PrimaryLanguage != 0 || LocaleName != null;
 
         /// <summary>
+        /// True if the list has the locale id of the code. The list has locale ids with four digits and a space between them: "0420 0820".
+        /// A code with only a language, such as [$-60020], has the default region of the language: 0420.
+        /// A language tag has no calendar and is in no list.
+        /// </summary>
+        public bool IsLanguageIn(string list)
+        {
+            var id = LocaleId & 0xFFFF;
+            return list.IndexOf((id < 0x400 ? id | 0x400 : id).ToString("X4"), StringComparison.Ordinal) >= 0;
+        }
+
+        /// <summary>
         /// The code is not empty. A language tag has the locale id 0.
         /// </summary>
         public bool HasLocale => LocaleId != 0 || LocaleName != null;
@@ -50,9 +61,9 @@ namespace ExcelNumberFormat
         private static readonly object NoCulture = new object();
 
         /// <summary>
-        /// The month and day names of the Hijri calendar of <see cref="Culture"/>, kept by the formatter. Null until the formatter looks them up.
+        /// The built-in month and day names of a Hijri date for the calendar and the language, kept by the formatter. Null until the formatter looks them up.
         /// </summary>
-        internal object HijriNames { get; set; }
+        internal HijriNames HijriNames { get; set; }
 
         private object culture;
 

@@ -180,10 +180,20 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestNamesOfTheCultureOfTheCall()
         {
-            // Without a language in the locale code, Excel shows the names of its computer for the calendars 8, 16 and 22.
-            // The results are English. The texts for another culture and for the month 13 are not verified with Excel.
+            // Without a language in the locale code, Excel shows the names of its computer for the calendars 4, 8, 14 to 20 and 22.
+            // Its results are English. The text for another culture is not verified with Excel.
+            // For mmm with the calendars 4 and 20, Excel shows Sept, the short name of the region of its computer. The invariant culture has Sep, so the test has no mmm for them.
             Assert.AreEqual("Januar|Mittwoch", Format(46288, "[$-80000]mmmm|dddd", "de-DE"));
-            Assert.AreEqual("December", Format(new System.DateTime(2027, 9, 10), "[$-80000]mmmm"));
+            Assert.AreEqual("September|Wed|Wednesday", Format(46288, "[$-40000]mmmm|ddd|dddd"));
+            foreach (var calendar in new[] { "E", "F", "11", "12", "13" })
+                Assert.AreEqual("Aug|August|Wed|Wednesday", Format(46288, "[$-" + calendar + "0000]mmm|mmmm|ddd|dddd"), calendar);
+
+            Assert.AreEqual("September|Wed|Wednesday", Format(46288, "[$-140000]mmmm|ddd|dddd"));
+
+            // The month 13 of the Hebrew calendar has no name. Excel has no result for mmmmm.
+            Assert.AreEqual("Dec|December|5787-12-17", Format(46619, "[$-80000]mmm|mmmm|yyyy-mm-dd"));
+            Assert.AreEqual("||5787-13-18", Format(46650, "[$-80000]mmm|mmmm|yyyy-mm-dd"));
+            Assert.AreEqual("|", Format(46650, "[$-80000]mmmmm|"));
         }
 
         [Test]

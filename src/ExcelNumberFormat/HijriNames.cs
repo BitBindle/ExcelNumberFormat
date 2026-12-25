@@ -51,14 +51,35 @@ namespace ExcelNumberFormat
             },
             new[] { "AlAhad", "AlEthnien", "AthThulatha", "AlArbia'a", "AlKhamis", "AlJumaa", "AsSabt" });
 
+        /// <summary>
+        /// The names that Excel 16 for Windows shows for =TEXT(date, "[$-170429]mmmm") and =TEXT(date, "[$-170429]dddd"), the Umm al-Qura calendar in Persian.
+        /// The month names are Arabic. Excel results exist for the months 1 to 7.
+        /// </summary>
+        public static readonly HijriNames PersianUmAlQura = new HijriNames(Arabic.monthNames, new[] { "يکشنبه", "دوشنبه", "سه شنبه", "چهار شنبه", "پنجشنبه", "جمعه", "شنبه" });
+
         private readonly string[] monthNames;
         private readonly string[] dayNames;
+        private readonly string[] shortMonthNames;
+        private readonly string[] shortDayNames;
         private readonly DateTimeFormatInfo format;
 
         private HijriNames(string[] monthNames, string[] dayNames)
         {
             this.monthNames = monthNames;
             this.dayNames = dayNames;
+            shortMonthNames = monthNames;
+            shortDayNames = dayNames;
+        }
+
+        /// <summary>
+        /// Names with a "|" between them. The short names are null if they are the same as the full names.
+        /// </summary>
+        public HijriNames(string monthNames, string shortMonthNames, string dayNames, string shortDayNames)
+        {
+            this.monthNames = monthNames.Split('|');
+            this.dayNames = dayNames.Split('|');
+            this.shortMonthNames = shortMonthNames?.Split('|') ?? this.monthNames;
+            this.shortDayNames = shortDayNames?.Split('|') ?? this.dayNames;
         }
 
         private HijriNames(DateTimeFormatInfo format)
@@ -73,10 +94,10 @@ namespace ExcelNumberFormat
             return format != null ? format.GetMonthName(month) : monthNames[month - 1];
         }
 
-        /// <summary>The short month name, printed by "mmm". The table has the same short names as full names.</summary>
+        /// <summary>The short month name, printed by "mmm".</summary>
         public string GetAbbreviatedMonthName(int month)
         {
-            return format != null ? format.GetAbbreviatedMonthName(month) : monthNames[month - 1];
+            return format != null ? format.GetAbbreviatedMonthName(month) : shortMonthNames[month - 1];
         }
 
         /// <summary>The day name, printed by "dddd".</summary>
@@ -85,10 +106,10 @@ namespace ExcelNumberFormat
             return format != null ? format.GetDayName(dayOfWeek) : dayNames[(int)dayOfWeek];
         }
 
-        /// <summary>The short day name, printed by "ddd". The table has the same short names as full names.</summary>
+        /// <summary>The short day name, printed by "ddd".</summary>
         public string GetAbbreviatedDayName(DayOfWeek dayOfWeek)
         {
-            return format != null ? format.GetAbbreviatedDayName(dayOfWeek) : dayNames[(int)dayOfWeek];
+            return format != null ? format.GetAbbreviatedDayName(dayOfWeek) : shortDayNames[(int)dayOfWeek];
         }
 
         /// <summary>

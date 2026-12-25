@@ -41,11 +41,9 @@ A date section with the calendar code `B2`, or with the calendar value 6 of a lo
 
 The library finds the Hijri month and day names in this order:
 
-1. The culture that gives the names of the language, if the Hijri calendar is its calendar. For a culture of the resolver, an optional Hijri calendar also counts.
+1. The culture of the call or of the resolver, if it gives the names of the language and the Hijri calendar is its calendar. For a culture of the resolver, an optional Hijri calendar also counts.
 2. Without a language in the locale code, Arabic names. The culture of the resolver for 0x401 gives them, without a tag, if it has a Hijri calendar. Else they are the built-in names of Excel.
-3. For English and Arabic, the built-in names of Excel.
-4. An optional Hijri calendar of the culture.
-5. The built-in English names.
+3. The built-in names of Excel for the language of the locale code. For example, `[$-60429]mmmm` gives a Persian name and `[$-60407]mmmm` gives an English name.
 
 A locale code can also select these calendars and digits. The names, the dates and the digits come from results of Excel 16 for Windows.
 
@@ -69,12 +67,13 @@ A locale code can also select these calendars and digits. The names, the dates a
 
 - The value is the third byte of the locale code, which is hexadecimal: `[$-160409]` has the calendar value 22.
 - Excel repeats its tables, and the library does the same. Lunar dates from 1960-01-28 to 2050-12-31 are dates of the calendar, except in the months 6 and 7 of the Chinese year 1989. Hebrew dates up to 2238-11-07 are dates of the calendar. Other dates are the dates of Excel, not of the calendar.
-- February 29, 1900 has no date in the calendars 6, 8, 14 to 19, 22 and 23. December 31, 9999 has no date in the calendar 8. The library shows the value as text, and Excel gives `#VALUE!`.
+- February 29, 1900 has no date in the calendars 6, 8, 14 to 19, 22 and 23. December 31, 9999 has no month name in the calendar 8. The library shows the value as text, and Excel gives `#VALUE!`.
 - The code `e` shows the year of the calendar for the values 6, 8, 14 to 19, 22 and 23, and the year of the era for the value 3. For the other values, it shows the Gregorian year.
 - A calendar value shows no era for `g`, `gg` and `ggg`, except the value 3.
+- The value 23 has Arabic names for Arabic, Persian and Dari, with Persian day names for Persian. The other languages have English names. Excel results exist for German, English and Urdu.
 - For the values 4, 7 and 9 to 12, the library gets the names as it gets the names of a locale code.
-- With the language of the calendar, the names are in that language: `[$-8040D]` (Hebrew), `[$-160429]` (Persian) and `[$-100439]` (Hindi). The value 22 has Persian names for each language except English. Excel results exist for German and Persian.
-- Without a language in the locale code, the values 8, 16 and 22 have the names of the `CultureInfo` of the call.
+- With the language of the calendar, the names are in that language: `[$-8040D]` (Hebrew), `[$-160429]` (Persian) and `[$-100439]` (Hindi). Arabic and some other languages also have the Hebrew and Hindi names, as in Excel. The value 22 has Persian names for each language except English and Spanish (Cuba). Excel has other names of this calendar for French, Azerbaijani, Turkmen, Syriac, Pashto, Dari and Kurdish. The library does not have them.
+- Without a language in the locale code, the values 4, 8, 14 to 20 and 22 have the names of the `CultureInfo` of the call.
 - The digit systems 2 to 19 and 29 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`.
 - The digit systems 27, 28, 30 and 31 show Chinese or Japanese digits. In a date or a time, a number from 10 to 99 has a character for ten: `[$-1B000000]d` shows `二十三`. An elapsed time and General also have the characters for hundred, thousand and so on: `[$-1B000000]General` shows 123 as `百二十三`. The digit system 30 shows 10 as `十` in a date or a time of day, and as `一十` in an elapsed time and General.
 - The digits of quoted text do not change.

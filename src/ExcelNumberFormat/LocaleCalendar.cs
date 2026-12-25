@@ -28,7 +28,7 @@ namespace ExcelNumberFormat
         private const int RokuyouLunarEto = 19;
         private const int KoreanLunar = 20;
         public const int Persian = 22;
-        private const int UmAlQura = 23;
+        public const int UmAlQura = 23;
 
         // Excel 16 for Windows shows the names of the tables with =TEXT(date, "[$-n0409]mmmm") for each calendar n
         private static readonly string[] TaiwanMonths = {
@@ -209,14 +209,13 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// False if Excel gives #VALUE! for the date. Excel 16 for Windows does this for 29/2/1900, which the Gregorian calendar does not have.
-        /// It also does this for 31/12/9999 in the Hebrew calendar, but not for 1/12/9999.
         /// </summary>
         public static bool HasDate(int calendar, ExcelDateTime date)
         {
             if (!HasOwnDates(calendar))
                 return true;
 
-            return date.AdjustDaysPost <= 0 && (calendar != Hebrew || date.AdjustedDateTime < HebrewEndDate);
+            return date.AdjustDaysPost <= 0;
         }
 
         /// <summary>
@@ -228,16 +227,17 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// The month and day names of the calendar are those of the user if the locale code has no language.
-        /// Excel 16 for Windows shows "July|Wednesday" for =TEXT(46288,"[$-160000]mmmm|dddd"). It has Thai names for [$-70000] and Arabic names for [$-60000].
+        /// False if Excel gives #VALUE! for the month name of the date. Excel 16 for Windows does this for =TEXT(2958465,"[$-80409]mmmm"), the last day of Excel.
+        /// It shows the numbers 13760-04-22 for this day.
         /// </summary>
-        public static bool NeedsLanguage(int calendar)
+        public static bool HasMonthName(int calendar, ExcelDateTime date)
         {
-            return calendar == Hebrew || calendar == Saka || calendar == Persian;
+            return calendar != Hebrew || date.AdjustedDateTime < HebrewNameEndDate;
         }
 
         /// <summary>
-        /// The calendar has the month names of <see cref="GetMonthName"/>.
+        /// The calendar has the month names of <see cref="GetMonthName"/> and the day names of <see cref="GetDayName"/>.
+        /// Without a language in the locale code, Excel shows the names of the user for these calendars.
         /// </summary>
         public static bool HasMonthNames(int calendar)
         {
@@ -318,7 +318,7 @@ namespace ExcelNumberFormat
         /// <summary>
         /// The date in the tabular Hijri calendar of Excel. The years 2, 5, 7, 10, 13, 15, 18, 21, 24, 26 and 29 of each 30 years have 355 days, and the other years have 354 days.
         /// HijriCalendar of .NET has the long year 16, not 15. Excel 16 for Windows shows 1456-07-11 for 2034-09-24, one day before the date of .NET.
-        /// The results of Excel for this rule are in the years 1455 and 1456. The other groups of 30 years follow from that.
+        /// Excel results show this rule in the years 1396, 1426, 1456 and 1486. The other groups of 30 years follow from that.
         /// False for a date before the start of the calendar.
         /// </summary>
         private static bool TryGetHijriDate(long days, ref int year, ref int month, ref int day)
@@ -417,7 +417,7 @@ namespace ExcelNumberFormat
         // January 1 of the year 1 is in the year 3761
         private const int HebrewYearOffset = 3760;
 
-        private static readonly DateTime HebrewEndDate = new DateTime(9999, 12, 31);
+        private static readonly DateTime HebrewNameEndDate = new DateTime(9999, 12, 31);
 
         /// <summary>
         /// Excel 16 for Windows has the Hebrew dates of the 654 years from 1585 to 2238, and repeats them for the later years.
