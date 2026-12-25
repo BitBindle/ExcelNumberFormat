@@ -75,16 +75,9 @@ namespace ExcelNumberFormat.Tests
             // The id 0x400 is the language of the user. Excel 16 for Windows shows a Gregorian month in this language for [$-400]B2mmmm.
             Assert.AreEqual("September", Format(Date, "[$-400]B2mmmm", en));
 
-            // Another language with a Hijri calendar has the names of its culture
-            var persian = new CultureInfo("fa-IR");
-            foreach (var calendar in persian.OptionalCalendars)
-            {
-                if (calendar is HijriCalendar)
-                    persian.DateTimeFormat.Calendar = calendar;
-            }
-
-            Assert.AreEqual(persian.DateTimeFormat.GetMonthName(4), Format(Date, "[$-060429]mmmm", en));
-            Assert.AreEqual(persian.DateTimeFormat.GetAbbreviatedDayName(DayOfWeek.Wednesday) + persian.DateTimeFormat.GetDayName(DayOfWeek.Wednesday), Format(Date, "[$-060429]ddd\"\"dddd", en));
+            // Excel 16 for Windows shows "ربیع الثانی|ربیع الثانی|چهارشنبه|چهارشنبه" for [$-60429]mmm|mmmm|ddd|dddd
+            Assert.AreEqual("ربیع الثانی", Format(Date, "[$-060429]mmmm", en));
+            Assert.AreEqual("چهارشنبهچهارشنبه", Format(Date, "[$-060429]ddd\"\"dddd", en));
 
             // The second call reads the names that the first call keeps for the locale code
             foreach (var code in new[] { "[$-060429]mmmm", "[$-060407]mmmm" })
@@ -115,7 +108,7 @@ namespace ExcelNumberFormat.Tests
         public void TestDatesOfEachDay()
         {
             // The dates of HijriCalendar with no adjustment, for each day from 1/3/1900 to 31/12/9999.
-            // In Excel, the year 15 of each 30 years has the day 30/12, and the year 16 starts one day later. CalendarDateTests has its results for the years 1455 and 1456.
+            // In Excel, the year 15 of each 30 years has the day 30/12, and the year 16 starts one day later. CalendarDateTests and CalendarNamesOfLanguagesTests have its results.
             var hijri = new HijriCalendar { HijriAdjustment = 0 };
             var format = new NumberFormat("B2yyyy-mm-dd");
             for (var serial = 61; serial <= 2958465; serial++)

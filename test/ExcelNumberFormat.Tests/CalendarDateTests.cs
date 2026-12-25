@@ -286,17 +286,30 @@ namespace ExcelNumberFormat.Tests
             // An elapsed time does not need the date
             Assert.AreEqual("1452", new NumberFormat("[$-60409][h]").Format(60.5, CultureInfo.InvariantCulture));
 
-            // These two texts are not verified with Excel
+            // An elapsed time with a day needs the date
             Assert.AreEqual("60.5", new NumberFormat("[$-60409][h] d").Format(60.5, CultureInfo.InvariantCulture));
+
+            // This text is not verified with Excel
             Assert.AreEqual("1900-02-29", new NumberFormat("[$-150409]yyyy-mm-dd").Format(60, CultureInfo.InvariantCulture));
         }
 
         [Test]
         public void TestLastHebrewDate()
         {
-            // Excel shows 13760-03-22 for 9999-12-01 and gives #VALUE! for 9999-12-31. The text for 9999-12-30 is not verified with Excel.
+            // Excel shows 13760-03-22 for 9999-12-01 and 13760-04-22 for 9999-12-31
+            Assert.AreEqual("13760-03-30", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958443, CultureInfo.InvariantCulture));
+            Assert.AreEqual("13760-04-01", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958444, CultureInfo.InvariantCulture));
             Assert.AreEqual("13760-04-21", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958464, CultureInfo.InvariantCulture));
-            Assert.AreEqual("2958465.5", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958465.5, CultureInfo.InvariantCulture));
+            Assert.AreEqual("13760-04-22", new NumberFormat("[$-80409]yyyy-mm-dd").Format(2958465, CultureInfo.InvariantCulture));
+
+            // Excel gives #VALUE! for 9999-12-30 and 9999-12-31 if the format has the month name. The day name has a value.
+            // The text for 9999-12-29 is not verified with Excel.
+            Assert.AreEqual("Tevet", new NumberFormat("[$-80409]mmmm").Format(2958463, CultureInfo.InvariantCulture));
+            Assert.AreEqual("2958464", new NumberFormat("[$-80409]mmmm").Format(2958464, CultureInfo.InvariantCulture));
+            Assert.AreEqual("2958465", new NumberFormat("[$-80409]mmmm").Format(2958465, CultureInfo.InvariantCulture));
+            Assert.AreEqual("Yom Shishi", new NumberFormat("[$-80409]dddd").Format(2958465, CultureInfo.InvariantCulture));
+            Assert.AreEqual("April", new NumberFormat("[$-80000]mmmm").Format(2958465, CultureInfo.InvariantCulture));
+            Assert.AreEqual("2958465", new NumberFormat("[$-80409]yyyy-mm-dd|mmmm").Format(2958465, CultureInfo.InvariantCulture));
         }
     }
 }

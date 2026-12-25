@@ -657,9 +657,10 @@ namespace ExcelNumberFormat
             if (!LocaleCalendar.HasDate(node.Calendar, date))
                 throw new FormatException("Unexpected date value");
 
-            // Only month and day names need the names of the Hijri calendar, so find them only for these codes
-            var hasHijriNames = isCalendarDate && LocaleCalendar.HasHijriMonths(node.Calendar);
-            HijriNames hijriNames = null;
+            // The Hijri calendars and the Persian calendar have names for each language. Without a language, the Persian calendar has the names of the culture.
+            // Only month and day names need them, so find them only for these codes.
+            var hasNameTable = isCalendarDate && (LocaleCalendar.HasHijriMonths(node.Calendar) || (node.Calendar == LocaleCalendar.Persian && lcid.HasLanguage));
+            CalendarNames tableNames = null;
 
             // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era.
             // The digit system of the locale code does not change the era.
@@ -667,7 +668,7 @@ namespace ExcelNumberFormat
             var japaneseEra = isJapanese || (!isCalendarDate && lcid != null && (lcid.LocaleId & 0xFFFFFF) == JapaneseLcid) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
 
             // Some calendars have month and day names of their own, which replace the names of the language
-            var hasOwnNames = isCalendarDate && (!LocaleCalendar.NeedsLanguage(node.Calendar) || lcid.HasLanguage);
+            var hasOwnNames = isCalendarDate && LocaleCalendar.HasMonthNames(node.Calendar) && lcid.HasLanguage;
             CultureInfo calendarNames = null;
 
             var result = new StringBuilder();
@@ -705,24 +706,27 @@ namespace ExcelNumberFormat
                         if (digits >= 3 && digits <= 5)
                         {
                             string name;
-                            if (hasHijriNames)
+                            if (hasNameTable)
                             {
-                                hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver);
-                                name = digits == 3 ? hijriNames.GetAbbreviatedMonthName(month) : hijriNames.GetMonthName(month);
+                                tableNames = tableNames ?? GetNameTable(node.Calendar, names, lcid, culture, localeCultureResolver);
+                                name = digits == 3 ? tableNames.GetAbbreviatedMonthName(month) : tableNames.GetMonthName(month);
                             }
-                            else if (hasOwnNames && LocaleCalendar.HasMonthNames(node.Calendar))
+                            else if (hasOwnNames)
                             {
+                                if (!LocaleCalendar.HasMonthName(node.Calendar, date))
+                                    throw new FormatException("Unexpected date value");
+
                                 name = LocaleCalendar.GetMonthName(node.Calendar, year, month, digits == 3, IsNativeLanguage(node.Calendar, lcid));
                             }
                             else
                             {
-                                calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
+                                calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, lcid, culture, localeCultureResolver);
                                 var format = calendarNames.DateTimeFormat;
                                 name = GetMonthName(digits == 3 ? format.AbbreviatedMonthNames : format.MonthNames, month, node.Calendar);
                             }
 
-                            // mmmmm shows the first character
-                            result.Append(name, 0, digits == 5 ? 1 : name.Length);
+                            // mmmmm shows the first character. The month 13 can have no name.
+                            result.Append(name, 0, digits == 5 ? Math.Min(1, name.Length) : name.Length);
                         }
                         else
                         {
@@ -736,17 +740,17 @@ namespace ExcelNumberFormat
                     if (digits == 3 || digits == 4)
                     {
                         // Sun-Sat or Sunday-Saturday
-                        if (hasHijriNames)
+                        if (hasNameTable)
                         {
-                            hijriNames = hijriNames ?? GetHijriNames(names, lcid, culture, localeCultureResolver);
-                            result.Append(digits == 3 ? hijriNames.GetAbbreviatedDayName(date.DayOfWeek) : hijriNames.GetDayName(date.DayOfWeek));
+                            tableNames = tableNames ?? GetNameTable(node.Calendar, names, lcid, culture, localeCultureResolver);
+                            result.Append(digits == 3 ? tableNames.GetAbbreviatedDayName(date.DayOfWeek) : tableNames.GetDayName(date.DayOfWeek));
                         }
                         else
                         {
                             var name = hasOwnNames ? LocaleCalendar.GetDayName(node.Calendar, date.DayOfWeek, digits == 3, IsNativeLanguage(node.Calendar, lcid)) : null;
                             if (name == null)
                             {
-                                calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, culture, localeCultureResolver);
+                                calendarNames = calendarNames ?? GetCalendarNames(node.Calendar, names, lcid, culture, localeCultureResolver);
                                 name = digits == 3 ? GetAbbreviatedDayName(calendarNames, date.DayOfWeek, node.Calendar, lcid) : GetDayName(calendarNames, date.DayOfWeek, node.Calendar, lcid);
                             }
 
@@ -860,16 +864,20 @@ namespace ExcelNumberFormat
         private static readonly WindowsLanguageCodeIdentifier ThaiLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x41E };
         private static readonly WindowsLanguageCodeIdentifier TaiwanLocale = new WindowsLanguageCodeIdentifier { LocaleId = 0x404 };
 
-        private static CultureInfo GetCalendarNames(int calendar, CultureInfo names, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
+        private static CultureInfo GetCalendarNames(int calendar, CultureInfo names, WindowsLanguageCodeIdentifier lcid, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
+            // Excel shows the names of the user for [$-40000], and Thai names for [$-70000]
+            if (calendar == LocaleCalendar.Taiwan && !lcid.HasLanguage)
+                return names;
+
             return GetCalendarLocale(calendar)?.ResolveCulture(localeCultureResolver, culture) ?? names;
         }
 
         private static string GetMonthName(string[] monthNames, int month, int calendar)
         {
             // Excel shows a no-break space in the month names of Lebanon, and .NET gives a space.
-            // A Hebrew year can have 13 months.
-            var name = monthNames[Math.Min(month, 12) - 1];
+            // A Hebrew or lunar year can have 13 months. As in Excel, a Gregorian culture has an empty name for the month 13.
+            var name = monthNames[month - 1];
             return calendar == LocaleCalendar.Lebanese ? name.Replace(' ', '\u00A0') : name;
         }
 
@@ -908,23 +916,21 @@ namespace ExcelNumberFormat
                 return name;
 
             var isArabic = calendar >= LocaleCalendar.Lebanese && calendar <= LocaleCalendar.EgyptianFrench || IsLanguage(lcid, ArabicLanguage, "ar");
-            return isArabic ? HijriNames.Arabic.GetDayName(DayOfWeek.Monday) : name;
+            return isArabic ? CalendarNames.Arabic.GetDayName(DayOfWeek.Monday) : name;
         }
 
         /// <summary>
         /// Excel shows the month and day names in the language of the calendar if the locale code has that language.
-        /// For German, it shows English names for the calendars 8 and 16, but Persian names for the calendar 22.
+        /// It also does this for the other languages of the lists.
         /// </summary>
         private static bool IsNativeLanguage(int calendar, WindowsLanguageCodeIdentifier lcid)
         {
             switch (calendar)
             {
                 case LocaleCalendar.Hebrew:
-                    return IsLanguage(lcid, HebrewLanguage, "he");
-                case LocaleCalendar.Persian:
-                    return !IsLanguage(lcid, EnglishLanguage, "en");
+                    return IsLanguage(lcid, ArabicLanguage, "ar") || lcid.IsLanguageIn(HebrewNameLanguages);
                 case LocaleCalendar.Saka:
-                    return IsLanguage(lcid, HindiLanguage, "hi");
+                    return IsLanguage(lcid, ArabicLanguage, "ar") || lcid.IsLanguageIn(HindiNameLanguages);
                 default:
                     return false;
             }
@@ -968,36 +974,72 @@ namespace ExcelNumberFormat
         private const int ArabicLcid = 0x401;
         private const int ArabicLanguage = 0x01;
         private const int EnglishLanguage = 0x09;
-        private const int HebrewLanguage = 0x0D;
         private const int ThaiLanguage = 0x1E;
-        private const int HindiLanguage = 0x39;
 
-        private static readonly object NoHijriNames = new object();
+        private const string HebrewNameLanguages = "040D 043D 0462 105F 180C 1C0C 200C 280C 340C 785F";
+        private const string HindiNameLanguages = "0439 0462 0861 180C 1C0C 200C 280C 340C";
+        private const string EnglishPersianNameLanguages = "5C0A";
+        private const string ArabicUmAlQuraLanguages = "041C 041F 0421 042C 043E 0442 0443 0445 045F 0462 0463 0465 046A 0473 048C 083E 0845 0846 0859 0867 0873 105F 180C 1C0C 200C 280C 340C 380C 742C 782C 7843 785F";
+        private const string PersianUmAlQuraLanguages = "0429 0492";
+        private const string FrenchUmAlQuraLanguages = "040C";
+
+        /// <summary>
+        /// The month and day names of a calendar that has names for each language.
+        /// </summary>
+        private static CalendarNames GetNameTable(int calendar, CultureInfo names, WindowsLanguageCodeIdentifier lcid, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
+        {
+            return calendar == LocaleCalendar.Persian ? GetNamesOfLanguage(lcid) : GetHijriNames(names, lcid, culture, localeCultureResolver);
+        }
 
         /// <summary>
         /// The month and day names of the Hijri calendar for a language.
         /// A culture that has the Hijri calendar as its calendar comes first, and then a culture of the resolver that has it as an optional calendar.
-        /// Arabic and a code without a language have the Arabic names of Excel. A resolver can replace them.
-        /// Another language has the names of its Hijri calendar. If it has none, the names are English, as in Excel.
+        /// A code without a language has the Arabic names of Excel. A resolver can replace them.
+        /// Another code has the names that Excel shows for its language.
         /// </summary>
-        private static HijriNames GetHijriNames(CultureInfo names, WindowsLanguageCodeIdentifier lcid, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
+        private static CalendarNames GetHijriNames(CultureInfo names, WindowsLanguageCodeIdentifier lcid, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
             var isResolved = lcid != null && names != lcid.Culture && names != culture;
-            if (isResolved || HijriNames.HasHijriCalendar(names))
+            if (isResolved || CalendarNames.HasHijriCalendar(names))
             {
-                var result = HijriNames.TryGet(names);
+                var result = CalendarNames.TryGet(names);
                 if (result != null)
                     return result;
             }
 
             if (lcid == null || !lcid.HasLanguage)
-                return (localeCultureResolver != null ? HijriNames.TryGet(localeCultureResolver(ArabicLcid, null, culture)) : null) ?? HijriNames.Arabic;
-            if (IsLanguage(lcid, ArabicLanguage, "ar"))
-                return HijriNames.Arabic;
-            if (IsLanguage(lcid, EnglishLanguage, "en"))
-                return HijriNames.English;
+                return (localeCultureResolver != null ? CalendarNames.TryGet(localeCultureResolver(ArabicLcid, null, culture)) : null) ?? CalendarNames.Arabic;
 
-            return TryGetHijriNames(names, lcid) ?? HijriNames.English;
+            return GetNamesOfLanguage(lcid);
+        }
+
+        private static CalendarNames GetNamesOfLanguage(WindowsLanguageCodeIdentifier lcid)
+        {
+            // The locale code belongs to the section, so look up its names only once
+            return lcid.CalendarNames ?? (lcid.CalendarNames = FindNamesOfLanguage(lcid));
+        }
+
+        private static CalendarNames FindNamesOfLanguage(WindowsLanguageCodeIdentifier lcid)
+        {
+            // For the locale ids 7Cxx, which have no region, Excel results exist only for the calendar 6
+            if (lcid.Calendar == LocaleCalendar.Persian)
+            {
+                var isEnglish = IsLanguage(lcid, EnglishLanguage, "en") || lcid.IsLanguageIn(EnglishPersianNameLanguages);
+                return CalendarNameTable.FindPersian(lcid) ?? (isEnglish ? CalendarNames.EnglishPersian : CalendarNames.Persian);
+            }
+
+            var isArabic = IsLanguage(lcid, ArabicLanguage, "ar");
+            if (lcid.Calendar == LocaleCalendar.UmAlQura)
+            {
+                if (lcid.IsLanguageIn(PersianUmAlQuraLanguages))
+                    return CalendarNames.PersianUmAlQura;
+                if (lcid.IsLanguageIn(FrenchUmAlQuraLanguages))
+                    return CalendarNames.FrenchUmAlQura;
+
+                return isArabic || lcid.IsLanguageIn(ArabicUmAlQuraLanguages) ? CalendarNames.Arabic : CalendarNames.English;
+            }
+
+            return CalendarNameTable.FindHijri(lcid) ?? (isArabic ? CalendarNames.Arabic : CalendarNames.English);
         }
 
         /// <summary>
@@ -1016,23 +1058,6 @@ namespace ExcelNumberFormat
                 return lcid.PrimaryLanguage == primaryLanguage;
 
             return name.StartsWith(isoName, StringComparison.OrdinalIgnoreCase) && (name.Length == isoName.Length || name[isoName.Length] == '-');
-        }
-
-        private static HijriNames TryGetHijriNames(CultureInfo names, WindowsLanguageCodeIdentifier lcid)
-        {
-            // The culture of the locale code belongs to the section, so look up its names only once.
-            // A culture of the caller can change, so look up its names on each call.
-            if (names != lcid.Culture)
-                return HijriNames.TryGet(names);
-
-            var result = lcid.HijriNames;
-            if (result == null)
-            {
-                result = (object)HijriNames.TryGet(names) ?? NoHijriNames;
-                lcid.HijriNames = result;
-            }
-
-            return result as HijriNames;
         }
 
         /// <summary>

@@ -28,7 +28,7 @@ namespace ExcelNumberFormat
         private const int RokuyouLunarEto = 19;
         private const int KoreanLunar = 20;
         public const int Persian = 22;
-        private const int UmAlQura = 23;
+        public const int UmAlQura = 23;
 
         // Excel 16 for Windows shows the names of the tables with =TEXT(date, "[$-n0409]mmmm") for each calendar n
         private static readonly string[] TaiwanMonths = {
@@ -69,11 +69,6 @@ namespace ExcelNumberFormat
             "칠월", "팔월", "구월", "시월", "동짓달", "섣달"
         };
 
-        private static readonly string[] PersianMonths = {
-            "Farvardin", "Ordibehesht", "Khordād", "Tir", "Mordād", "Shahrivar",
-            "Mehr", "Ᾱban", "Ᾱzar", "Day", "Bahmān", "Esfand"
-        };
-
         // The day names start with Sunday. Excel 16 for Windows shows them for =TEXT(date, "[$-n0409]ddd|dddd") for each calendar n.
         private static readonly string[] HebrewDays = {
             "Yom Rishon", "Yom Sheni", "Yom Shlishi", "Yom Revi'i", "Yom Chamishi", "Yom Shishi", "Shabat"
@@ -111,11 +106,7 @@ namespace ExcelNumberFormat
             "일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"
         };
 
-        private static readonly string[] PersianDays = {
-            "Yekshanbeh", "Doshanbeh", "Seshanbeh", "Chahārshanbeh", "Panjshanbeh", "Jom'eh", "shanbeh"
-        };
-
-        // The names in the language of the calendar. Excel shows them for the locale codes [$-8040D], [$-160429] and [$-100439].
+        // The names in the language of the calendar. Excel shows them for the locale codes [$-8040D] and [$-100439].
         private static readonly string[] NativeHebrewMonths = {
             "תשרי", "חשון", "כסלו", "טבת", "שבט", "אדר",
             "ניסן", "אייר", "סיון", "תמוז", "אב", "אלול"
@@ -129,15 +120,6 @@ namespace ExcelNumberFormat
 
         private static readonly string[] NativeHebrewDays = {
             "יום\u00A0ראשון", "יום\u00A0שני", "יום\u00A0שלישי", "יום\u00A0רביעי", "יום\u00A0חמישי", "יום\u00A0שישי", "שבת"
-        };
-
-        private static readonly string[] NativePersianMonths = {
-            "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
-            "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"
-        };
-
-        private static readonly string[] NativePersianDays = {
-            "يكشنبه", "دوشنبه", "سه\u00A0شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"
         };
 
         private static readonly string[] NativeSakaMonths = {
@@ -209,18 +191,17 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// False if Excel gives #VALUE! for the date. Excel 16 for Windows does this for 29/2/1900, which the Gregorian calendar does not have.
-        /// It also does this for 31/12/9999 in the Hebrew calendar, but not for 1/12/9999.
         /// </summary>
         public static bool HasDate(int calendar, ExcelDateTime date)
         {
             if (!HasOwnDates(calendar))
                 return true;
 
-            return date.AdjustDaysPost <= 0 && (calendar != Hebrew || date.AdjustedDateTime < HebrewEndDate);
+            return date.AdjustDaysPost <= 0;
         }
 
         /// <summary>
-        /// The calendar has the month and day names of <see cref="HijriNames"/>.
+        /// The calendar has the Hijri month and day names of <see cref="CalendarNames"/>.
         /// </summary>
         public static bool HasHijriMonths(int calendar)
         {
@@ -228,20 +209,21 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// The month and day names of the calendar are those of the user if the locale code has no language.
-        /// Excel 16 for Windows shows "July|Wednesday" for =TEXT(46288,"[$-160000]mmmm|dddd"). It has Thai names for [$-70000] and Arabic names for [$-60000].
+        /// False if Excel gives #VALUE! for the month name of the date. Excel 16 for Windows does this for =TEXT(date, "[$-80409]mmmm") with 30/12/9999 and 31/12/9999.
+        /// It shows the numbers 13760-04-21 and 13760-04-22 for these days. The other days of December 9999 are not verified.
         /// </summary>
-        public static bool NeedsLanguage(int calendar)
+        public static bool HasMonthName(int calendar, ExcelDateTime date)
         {
-            return calendar == Hebrew || calendar == Saka || calendar == Persian;
+            return calendar != Hebrew || date.AdjustedDateTime < HebrewNameEndDate;
         }
 
         /// <summary>
-        /// The calendar has the month names of <see cref="GetMonthName"/>.
+        /// The calendar has the month names of <see cref="GetMonthName"/> and the day names of <see cref="GetDayName"/>.
+        /// Without a language in the locale code, Excel shows the names of the user for these calendars.
         /// </summary>
         public static bool HasMonthNames(int calendar)
         {
-            return calendar == Taiwan || calendar == Hebrew || (calendar >= JapaneseLunar && calendar <= KoreanLunar) || calendar == Persian;
+            return calendar == Taiwan || calendar == Hebrew || (calendar >= JapaneseLunar && calendar <= KoreanLunar);
         }
 
         /// <summary>
@@ -251,7 +233,7 @@ namespace ExcelNumberFormat
         /// <param name="year">The year in the calendar.</param>
         /// <param name="month">The month in the calendar, from 1.</param>
         /// <param name="abbreviated">True for the code mmm.</param>
-        /// <param name="isNative">True for the names in the language of the calendar: Hebrew, Persian, or Hindi for the calendar of India.</param>
+        /// <param name="isNative">True for the names in the language of the calendar: Hebrew, or Hindi for the calendar of India.</param>
         public static string GetMonthName(int calendar, int year, int month, bool abbreviated, bool isNative)
         {
             switch (calendar)
@@ -275,8 +257,6 @@ namespace ExcelNumberFormat
                     return (isNative ? NativeSakaMonths : SakaMonths)[month - 1];
                 case KoreanLunar:
                     return KoreanLunarMonths[month - 1];
-                case Persian:
-                    return (isNative ? NativePersianMonths : PersianMonths)[month - 1];
                 default:
                     throw new ArgumentOutOfRangeException("calendar");
             }
@@ -306,8 +286,6 @@ namespace ExcelNumberFormat
                     return isNative ? NativeSakaDays : abbreviated ? ShortSakaDays : SakaDays;
                 case KoreanLunar:
                     return abbreviated ? ShortKoreanDays : KoreanDays;
-                case Persian:
-                    return isNative ? NativePersianDays : PersianDays;
                 default:
                     return null;
             }
@@ -318,7 +296,7 @@ namespace ExcelNumberFormat
         /// <summary>
         /// The date in the tabular Hijri calendar of Excel. The years 2, 5, 7, 10, 13, 15, 18, 21, 24, 26 and 29 of each 30 years have 355 days, and the other years have 354 days.
         /// HijriCalendar of .NET has the long year 16, not 15. Excel 16 for Windows shows 1456-07-11 for 2034-09-24, one day before the date of .NET.
-        /// The results of Excel for this rule are in the years 1455 and 1456. The other groups of 30 years follow from that.
+        /// Excel results show this rule in the years 1396, 1426, 1456 and 1486. The other groups of 30 years follow from that.
         /// False for a date before the start of the calendar.
         /// </summary>
         private static bool TryGetHijriDate(long days, ref int year, ref int month, ref int day)
@@ -417,7 +395,7 @@ namespace ExcelNumberFormat
         // January 1 of the year 1 is in the year 3761
         private const int HebrewYearOffset = 3760;
 
-        private static readonly DateTime HebrewEndDate = new DateTime(9999, 12, 31);
+        private static readonly DateTime HebrewNameEndDate = new DateTime(9999, 12, 30);
 
         /// <summary>
         /// Excel 16 for Windows has the Hebrew dates of the 654 years from 1585 to 2238, and repeats them for the later years.
