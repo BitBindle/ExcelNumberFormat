@@ -5,7 +5,9 @@ namespace ExcelNumberFormat
 {
     /// <summary>
     /// Finds the hours, minutes and seconds in the codes of a date or an elapsed time.
-    /// The rules are from recorded results of Excel 16 for Windows, except the rule for the fraction of a second in FindMinutesOfDate.
+    /// Most rules are from recorded results of Excel 16 for Windows. Two rules are only from the DnaCalc repository:
+    /// the first m or mm after [h] is a minute, also after a day, and a minute can be before [h].
+    /// The rule for the fraction of a second in FindMinutesOfDate has no source.
     /// </summary>
     internal static class ClockCodes
     {
@@ -84,7 +86,7 @@ namespace ExcelNumberFormat
                 {
                     if (previous >= 0 && IsShortMonthOrMinute(tokens[previous]))
                         minutes[previous] = true;
-                    else if (!IsFractionOfSecondBefore(tokens, i))
+                    else if (!Token.IsSubSecond(token) || GetLetter(tokens[i - 1]) != Second)
                         isMinuteNext = true;
                 }
                 else if (isMinuteNext && IsShortMonthOrMinute(token))
@@ -95,11 +97,6 @@ namespace ExcelNumberFormat
 
                 previous = i;
             }
-        }
-
-        private static bool IsFractionOfSecondBefore(List<string> tokens, int index)
-        {
-            return index > 0 && Token.IsSubSecond(tokens[index]) && !Token.IsSubSecond(tokens[index - 1]) && GetLetter(tokens[index - 1]) == Second;
         }
 
         private static bool IsShortMonthOrMinute(string token)

@@ -532,7 +532,7 @@ namespace ExcelNumberFormat
             if (!isElapsedOnly)
                 ThrowIfNegative(value);
 
-            var roundedValue = RoundSubSeconds(value is int || value is short ? Convert.ToDouble(value) : value, digits);
+            var roundedValue = RoundSubSeconds(value, digits);
             TimeSpan timeSpan;
             bool isNegative;
             ExcelDateTime date = null;
@@ -572,7 +572,7 @@ namespace ExcelNumberFormat
                     var isElapsed = unit == elapsedUnit;
                     var units = (isElapsed ? elapsedSeconds : seconds) / ClockCodes.GetSeconds(unit);
                     if (!isElapsed)
-                        units %= unit == ClockCodes.Hour ? 24 : 60;
+                        units %= 60;
 
                     // Only the code in brackets can have more than two digits: [hhh] hhh shows 60 days as 1440 1440
                     var isBracket = Token.IsDurationPart(token);

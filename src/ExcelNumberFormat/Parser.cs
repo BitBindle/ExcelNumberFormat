@@ -184,7 +184,7 @@ namespace ExcelNumberFormat
 
                 ParseMilliseconds(tokens, out generalTextDateDuration);
 
-                if (HasDigitInDate(generalTextDateDuration) || !ClockCodes.TryFindMinutes(generalTextDateDuration, out minutes))
+                if (HasNumberInDate(generalTextDateDuration) || !ClockCodes.TryFindMinutes(generalTextDateDuration, out minutes))
                 {
                     syntaxError = true;
                     return null;
@@ -322,11 +322,13 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Excel does not accept a digit in a date, such as "0 g" or "yyyy1". A digit in quotes and the zeros of .00 are valid.
+        /// Excel also does not accept a decimal point before the first date code, such as ".y".
         /// </summary>
-        private static bool HasDigitInDate(List<string> tokens)
+        private static bool HasNumberInDate(List<string> tokens)
         {
-            return tokens.Exists(token => Token.IsPlaceholder(token) || Token.IsDigit19(token)) &&
-                tokens.Exists(Token.IsDatePart);
+            // A fraction such as .00 is a date code, but not the first one
+            var firstCode = tokens[tokens.FindIndex(token => token == "." || Token.IsDateCode(token))];
+            return firstCode[0] == '.' || tokens.Exists(token => Token.IsPlaceholder(token) || Token.IsDigit19(token));
         }
 
         private static string ReadToken(Tokenizer reader, out bool syntaxError)

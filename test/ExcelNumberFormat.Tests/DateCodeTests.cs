@@ -109,6 +109,7 @@ namespace ExcelNumberFormat.Tests
         [TestCase("hh:mm:ss.000 dd/mm/yyyy", "21:00:00.000 15/12/2026")]
         [TestCase("hh:mm:ss.000 mm/dd/yyyy", "21:00:00.000 12/15/2026")]
         [TestCase("mm:ss.0 d/m", "00:00.0 15/12")]
+        [TestCase("mm:ss.0.0 d/m", "00:00.0.0 15/12")]
         public void TestMonthAfterTheFractionOfASecond(string format, string expected)
         {
             Assert.AreEqual(expected, Format(46371.875, format));
@@ -130,6 +131,9 @@ namespace ExcelNumberFormat.Tests
         [TestCase("[h] 0")] // DnaCalc
         [TestCase("0 AM/PM")] // DnaCalc
         [TestCase("A/P 0")] // DnaCalc
+        [TestCase(".y")] // DnaCalc
+        [TestCase(".0 h")] // DnaCalc
+        [TestCase("\"a\".0 m")] // DnaCalc
         public void TestDigitInADateIsInvalid(string format)
         {
             Assert.IsFalse(new NumberFormat(format).IsValid);

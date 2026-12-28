@@ -59,6 +59,7 @@ namespace ExcelNumberFormat
         /// Commas between two digits before the decimal separator show the thousand separators.
         /// Each of the other commas directly after a digit or the decimal separator divides the number by 1000.
         /// It has no effect if a text and then a digit or a decimal separator follow, or after the decimal separator between two digits.
+        /// The package shows the character of a fill code such as "*x" one time, so a fill code is a text here. DnaCalc ignores it.
         /// </summary>
         /// <returns>The tokens without the commas that are not text.</returns>
         internal static List<string> ResolveCommas(List<string> tokens, out bool thousandSeparator, out double divisor)
