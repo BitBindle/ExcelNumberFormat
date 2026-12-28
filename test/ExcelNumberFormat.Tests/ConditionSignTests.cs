@@ -71,13 +71,14 @@ namespace ExcelNumberFormat.Tests
         }
 
         // The rule is from the file code.rs of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
-        // The second section hides the sign only if the first condition matches all positive numbers.
+        // The second section hides the sign only if the first condition is an inequality with a value of 0 or less.
         [TestMethod]
-        public void TestSectionAfterAConditionThatMatchesAllPositiveNumbers()
+        public void TestSectionAfterAnInequalityWithAValueOfZeroOrLess()
         {
             Test(-5, "[>0]0;0", "5");
             Test(-5, "[>=0]0;0", "5");
             Test(-5, "[>-1]0;0", "5");
+            Test(-5, "[<=-10]0;0", "5");
             Test(-5, "[=0]0;0", "-5");
 
             // A last section with @ is only for text

@@ -28,7 +28,7 @@
 
         /// <summary>
         /// True if the section after this condition gets a negative number without its sign, as in "[>0]0;0".
-        /// Excel keeps the sign if the condition does not match all positive numbers: "[>=100]0;0.00" shows -1.5 as -1.50.
+        /// Only an inequality with a value of 0 or less hides the sign: "[>=100]0;0.00" shows -1.5 as -1.50.
         /// </summary>
         public bool HidesSignOfNextSection()
         {

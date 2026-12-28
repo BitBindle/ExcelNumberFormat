@@ -326,7 +326,7 @@ namespace ExcelNumberFormat
         private static bool HasDigitInDate(List<string> tokens)
         {
             return tokens.Exists(token => Token.IsPlaceholder(token) || Token.IsDigit19(token)) &&
-                tokens.Exists(token => Token.IsDatePart(token) && !Token.IsAmPm(token));
+                tokens.Exists(Token.IsDatePart);
         }
 
         private static string ReadToken(Tokenizer reader, out bool syntaxError)

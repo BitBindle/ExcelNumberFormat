@@ -128,6 +128,8 @@ namespace ExcelNumberFormat.Tests
         [TestCase("yyyy1")] // DnaCalc
         [TestCase("# d")] // DnaCalc
         [TestCase("[h] 0")] // DnaCalc
+        [TestCase("0 AM/PM")] // DnaCalc
+        [TestCase("A/P 0")] // DnaCalc
         public void TestDigitInADateIsInvalid(string format)
         {
             Assert.IsFalse(new NumberFormat(format).IsValid);

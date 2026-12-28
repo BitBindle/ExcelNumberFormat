@@ -55,6 +55,15 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(expected, Format(value, format, true));
         }
 
+        // No Excel result is known for a minute before [h]. The rule is from the function invalid_elapsed in the file
+        // datetime.rs of the DnaCalc repository (MIT license).
+        [Test]
+        public void TestMinuteBeforeElapsedHoursIsValid()
+        {
+            Assert.IsTrue(new NumberFormat("mm:ss [h]").IsValid);
+            Assert.IsFalse(new NumberFormat("mm:ss [m]").IsValid);
+        }
+
         // Excel 16 for Windows gives these results of =TEXT(3.14159, format). The value is January 3, 1900.
         [TestCase("[h] d", "75 3")]
         [TestCase("[h] yyyy", "75 1900")]

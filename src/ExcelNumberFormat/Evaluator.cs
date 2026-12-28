@@ -82,7 +82,7 @@ namespace ExcelNumberFormat
         /// <summary>
         /// Finds the sections that show a negative number without its sign.
         /// A first or second section with a condition hides the sign only if no number from 0 on meets the condition.
-        /// The second of two sections without a condition hides the sign if the first condition matches the positive numbers.
+        /// The second of two sections without a condition hides the sign if the first condition is an inequality with a value of 0 or less.
         /// </summary>
         public static void SetHidesSign(List<Section> sections)
         {
