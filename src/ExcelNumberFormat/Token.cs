@@ -87,9 +87,47 @@ namespace ExcelNumberFormat
                 token.StartsWith("h", StringComparison.OrdinalIgnoreCase) ||
                 (token.StartsWith("g", StringComparison.OrdinalIgnoreCase) && !IsGeneral(token)) ||
                 (token[0] == 'e' && !IsExponent(token)) ||
+                IsThaiYear(token) ||
+                IsAmPm(token) ||
+                IsDurationPart(token);
+        }
+
+        /// <summary>
+        /// A code that shows a value in a date or an elapsed time: a date part, a fraction of a second, or the era year of "e-" and "e+".
+        /// The last two are exponents in a number.
+        /// </summary>
+        public static bool IsDateCode(string token)
+        {
+            return token[0] == 'e' || IsDatePart(token) || IsSubSecond(token);
+        }
+
+        /// <summary>
+        /// The code b. Excel does not accept an upper case B, and b1 and b2 are calendar codes.
+        /// </summary>
+        public static bool IsThaiYear(string token)
+        {
+            return token[0] == 'b' && !IsCalendar(token);
+        }
+
+        public static bool IsAmPm(string token)
+        {
+            return
                 string.Compare(token, "am/pm", StringComparison.OrdinalIgnoreCase) == 0 ||
                 string.Compare(token, "a/p", StringComparison.OrdinalIgnoreCase) == 0 ||
-                IsDurationPart(token);
+                token == ChineseAmPm;
+        }
+
+        /// <summary>
+        /// The Chinese AM/PM code. Excel shows its first two characters before noon and its last two characters from noon on.
+        /// </summary>
+        public const string ChineseAmPm = "上午/下午";
+
+        /// <summary>
+        /// A fraction of a second, such as .00, after the parser joined its characters.
+        /// </summary>
+        public static bool IsSubSecond(string token)
+        {
+            return token.Length > 1 && token[0] == '.';
         }
 
         public static bool IsDurationPart(string token)

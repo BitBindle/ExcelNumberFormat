@@ -13,7 +13,7 @@ namespace ExcelNumberFormat
             syntaxError = false;
             while (true)
             {
-                var section = ParseSection(tokenizer, sections.Count, out var sectionSyntaxError, out var endedWithSeparator);
+                var section = ParseSection(tokenizer, out var sectionSyntaxError, out var endedWithSeparator);
 
                 if (sectionSyntaxError)
                     syntaxError = true;
@@ -26,10 +26,13 @@ namespace ExcelNumberFormat
                 // A trailing separator ("0;") opens one more section, which is empty and hides the value.
                 if (endedWithSeparator && !tokenizer.HasMore)
                 {
-                    sections.Add(CreateEmptySection(sections.Count));
+                    sections.Add(CreateEmptySection());
                     break;
                 }
             }
+
+            if (!syntaxError)
+                Evaluator.SetHidesSign(sections);
 
             return sections;
         }
@@ -50,17 +53,16 @@ namespace ExcelNumberFormat
         /// <summary>
         /// An empty section, as in the middle of "0;;0". It formats every value as an empty string.
         /// </summary>
-        private static Section CreateEmptySection(int index)
+        private static Section CreateEmptySection()
         {
             return new Section()
             {
                 Type = SectionType.Text,
-                SectionIndex = index,
                 GeneralTextDateDurationParts = new List<string>()
             };
         }
 
-        private static Section ParseSection(Tokenizer reader, int index, out bool syntaxError, out bool endedWithSeparator)
+        private static Section ParseSection(Tokenizer reader, out bool syntaxError, out bool endedWithSeparator)
         {
             endedWithSeparator = false;
             var invalidCondition = false;
@@ -69,6 +71,8 @@ namespace ExcelNumberFormat
             bool hasGeneralPart = false;
             bool hasTextPart = false;
             bool hasPlaceholders = false;
+            bool isCalendarFirst = false;
+            bool[] minutes = null;
             Condition condition = null;
             NumberFormatColor color = null;
             WindowsLanguageCodeIdentifier localeIdentifier = null;
@@ -91,6 +95,7 @@ namespace ExcelNumberFormat
                 {
                     // Does not add to tokens. B1 is the Gregorian calendar and B2 the Hijri calendar.
                     calendar = token;
+                    isCalendarFirst = tokens.Count == 0;
                 }
                 else if (Token.IsDatePart(token))
                 {
@@ -137,8 +142,8 @@ namespace ExcelNumberFormat
             if (invalidCondition)
                 syntaxError = true;
 
-            // A calendar code has an effect only on a date, so a section without a date stays not valid
-            if (calendar != null && !hasDateParts)
+            // A calendar code has an effect only on a date. Without a date, only a text can follow it at the start: "b1@" shows 5 as 5.
+            if (calendar != null && !hasDateParts && !(isCalendarFirst && hasTextPart))
                 syntaxError = true;
 
             if (syntaxError)
@@ -147,7 +152,7 @@ namespace ExcelNumberFormat
             if (tokens.Count == 0)
             {
                 // Empty section between separators ("0;;0"), as opposed to the end of the format
-                return endedWithSeparator ? CreateEmptySection(index) : null;
+                return endedWithSeparator ? CreateEmptySection() : null;
             }
 
             if (
@@ -178,6 +183,12 @@ namespace ExcelNumberFormat
                 }
 
                 ParseMilliseconds(tokens, out generalTextDateDuration);
+
+                if (HasNumberInDate(generalTextDateDuration) || !ClockCodes.TryFindMinutes(generalTextDateDuration, out minutes))
+                {
+                    syntaxError = true;
+                    return null;
+                }
             }
             else if (hasGeneralPart)
             {
@@ -192,6 +203,11 @@ namespace ExcelNumberFormat
             else if (FractionSection.TryParse(tokens, out fraction))
             {
                 type = SectionType.Fraction;
+            }
+            else if (tokens.Contains("/"))
+            {
+                syntaxError = true;
+                return null;
             }
             else if (ExponentialSection.TryParse(tokens, out exponential))
             {
@@ -211,7 +227,6 @@ namespace ExcelNumberFormat
             return new Section()
             {
                 Type = type,
-                SectionIndex = index,
                 Color = color,
                 Condition = condition,
                 IsPercent = (type == SectionType.Number || type == SectionType.Fraction || type == SectionType.Exponential) && tokens.Contains("%"),
@@ -219,6 +234,7 @@ namespace ExcelNumberFormat
                 Exponential = exponential,
                 Number = number,
                 GeneralTextDateDurationParts = generalTextDateDuration,
+                Minutes = minutes,
                 Lcid = localeIdentifier,
                 Calendar = GetCalendar(localeIdentifier, calendar),
                 Digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) : null
@@ -304,6 +320,17 @@ namespace ExcelNumberFormat
             }
         }
 
+        /// <summary>
+        /// Excel does not accept a digit in a date, such as "0 g" or "yyyy1". A digit in quotes and the zeros of .00 are valid.
+        /// Excel also does not accept a decimal point before the first date code, such as ".y".
+        /// </summary>
+        private static bool HasNumberInDate(List<string> tokens)
+        {
+            // A fraction such as .00 is a date code, but not the first one
+            var firstCode = tokens[tokens.FindIndex(token => token == "." || Token.IsDateCode(token))];
+            return firstCode[0] == '.' || tokens.Exists(token => Token.IsPlaceholder(token) || Token.IsDigit19(token));
+        }
+
         private static string ReadToken(Tokenizer reader, out bool syntaxError)
         {
             var offset = reader.Position;
@@ -324,6 +351,7 @@ namespace ExcelNumberFormat
                 // Date
                 reader.ReadString("am/pm", true) ||
                 reader.ReadString("a/p", true) ||
+                reader.ReadString(Token.ChineseAmPm) ||
                 reader.ReadOneOrMore('y') ||
                 reader.ReadOneOrMore('Y') ||
                 reader.ReadOneOrMore('m') ||
@@ -336,7 +364,8 @@ namespace ExcelNumberFormat
                 reader.ReadOneOrMore('S') ||
                 reader.ReadOneOrMore('g') ||
                 reader.ReadOneOrMore('G') ||
-                reader.ReadOneOrMore('e'))
+                reader.ReadOneOrMore('e') ||
+                reader.ReadOneOrMore('b'))
             {
                 syntaxError = false;
                 var length = reader.Position - offset;

@@ -9,6 +9,13 @@ namespace ExcelNumberFormat
     {
         private const int JapaneseLcid = 0x411;
         private const int MaxDigits = 15;
+        private const int ThaiYearOffset = 543;
+
+        // The difference between 1 and the next double. double.Epsilon is a different number.
+        private const double DoubleEpsilon = 1.0 / (1L << 52);
+
+        // The largest numerator that Excel shows for a constant denominator without an integer part
+        private const int MaxConstantNumerator = 32767;
 
         private const string ThaiDay = "วัน";
 
@@ -46,7 +53,7 @@ namespace ExcelNumberFormat
             if (isDate1904 && (node.Type == SectionType.Date || node.Type == SectionType.Duration) && IsNegativeNumber(value))
             {
                 var text = Format(Math.Abs(Convert.ToDouble(value)), node, culture, isDate1904, localeCultureResolver);
-                return HidesSign(node) ? text : "-" + text;
+                return node.HidesSign ? text : "-" + text;
             }
 
             switch (node.Type)
@@ -58,14 +65,18 @@ namespace ExcelNumberFormat
                     if (node.Lcid != null && node.Lcid.IsLongSystemTime)
                         return FormatLongSystemTime(value, culture, isDate1904);
 
-                    var dateDigits = GetFractionDigits(node.GeneralTextDateDurationParts);
-                    var dateValue = dateDigits > 0 || ShowsTime(node) ? RoundSubSeconds(value, dateDigits) : value;
+                    ThrowIfNegative(value);
+
+                    // Excel also rounds a date without a time: 0.999995 days after 2025-12-31 shows as 2026-01-01.
+                    // The long date of the system rounds in the same way. The codes of its section have no effect, so it has no fraction.
+                    var isLongSystemDate = node.Lcid != null && node.Lcid.IsLongSystemDate;
+                    var dateValue = RoundSubSeconds(value, isLongSystemDate ? 0 : GetFractionDigits(node.GeneralTextDateDurationParts));
                     if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
                     {
-                        if (node.Lcid != null && node.Lcid.IsLongSystemDate)
+                        if (isLongSystemDate)
                             return excelDateTime.ToString(culture.DateTimeFormat.LongDatePattern, culture);
 
-                        return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, node, culture, localeCultureResolver);
+                        return FormatDate(excelDateTime, 0, node.GeneralTextDateDurationParts.Count, node, culture, localeCultureResolver);
                     }
                     else
                     {
@@ -82,17 +93,7 @@ namespace ExcelNumberFormat
                         return FormatLongSystemTime(value, culture, isDate1904);
                     }
 
-                    var durationDigits = GetFractionDigits(node.GeneralTextDateDurationParts);
-                    var durationValue = RoundSubSeconds(value, durationDigits);
-                    if (durationValue is TimeSpan ts)
-                    {
-                        return FormatTimeSpan(ts, node, culture, isDate1904, localeCultureResolver);
-                    }
-                    else
-                    {
-                        var d = Convert.ToDouble(durationValue);
-                        return FormatTimeSpan(RoundedDaysToTimeSpan(d, durationDigits), node, culture, isDate1904, localeCultureResolver);
-                    }
+                    return FormatElapsedTime(value, node, culture, isDate1904, localeCultureResolver);
 
                 case SectionType.General:
                     return FormatGeneralText(FormatGeneral(value, node, culture), node.GeneralTextDateDurationParts);
@@ -117,12 +118,24 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
+        /// A negative number of the 1900 date system has no date and no time, also if it rounds to 0. The caller shows the value as text.
+        /// In the 1904 date system, the number is already positive here.
+        /// </summary>
+        private static void ThrowIfNegative(object value)
+        {
+            if (IsNegativeNumber(value))
+                throw new FormatException("Unexpected date value");
+        }
+
+        /// <summary>
         /// Formats a value for [$-F400], the long time of the system. Excel shows the time of day with the long time
         /// format of the system. The other codes of the section have no effect, as for [$-F800]. Excel was not available
         /// to check this for codes other than h:mm:ss AM/PM. The culture of the call gives the pattern.
         /// </summary>
         static string FormatLongSystemTime(object value, CultureInfo culture, bool isDate1904)
         {
+            ThrowIfNegative(value);
+
             // The pattern shows whole seconds, so round as h:mm:ss does
             if (ExcelDateTime.TryConvert(RoundSubSeconds(value, 0), isDate1904, culture, out var excelDateTime))
                 return excelDateTime.ToString(culture.DateTimeFormat.LongTimePattern, culture);
@@ -131,38 +144,17 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// True if the date section shows an hour, a minute or a second. A section that shows only the date,
-        /// for example yyyy-mm-dd, dddd or the [$-F800] long date, does not round the time of day.
-        /// </summary>
-        static bool ShowsTime(Section node)
-        {
-            if (node.Lcid != null && node.Lcid.IsLongSystemDate)
-                return false;
-
-            var tokens = node.GeneralTextDateDurationParts;
-            for (var i = 0; i < tokens.Count; i++)
-            {
-                var token = tokens[i];
-                if (token.StartsWith("h", StringComparison.OrdinalIgnoreCase) || token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-                if (IsMinute(tokens, i))
-                    return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>
         /// Number of fractional second digits requested by a ".0" token, or 0 if there is none. Excel supports up to 3.
+        /// The value rounds to the longest of these tokens, and a shorter token shows the first digits.
+        /// Excel shows 59.96 seconds with ss.000 ss.0 as 59.960 59.9.
         /// </summary>
         static int GetFractionDigits(List<string> tokens)
         {
             var digits = 0;
             foreach (var token in tokens)
             {
-                if (token.StartsWith(".0"))
-                    digits = Math.Min(token.Length - 1, 3);
+                if (Token.IsSubSecond(token))
+                    digits = Math.Max(digits, Math.Min(token.Length - 1, 3));
             }
 
             return digits;
@@ -183,7 +175,6 @@ namespace ExcelNumberFormat
         /// so that a carry ripples into the seconds, minutes, hours and days.
         /// Without fractional second digits, the value rounds to whole seconds: 23:59:59.6 shows as 0:00:00 in h:mm:ss.
         /// Codes for larger units then show whole units only, so 9:00:36 shows as 9:00 in h:mm.
-        /// A date section calls this with no digits only if it shows a time.
         /// </summary>
         static object RoundSubSeconds(object value, int digits)
         {
@@ -522,119 +513,130 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
-        private static string FormatTimeSpan(TimeSpan timeSpan, Section node, CultureInfo culture, bool isDate1904, LocaleCultureResolver localeCultureResolver)
+        /// <summary>
+        /// Formats a number of days or a TimeSpan with a section that has a code in brackets, such as [h].
+        /// The codes of the largest unit show the elapsed time. The codes of the smaller units show the rest: [h]:mm shows 1.5 days as 36:00.
+        /// Excel shows a negative number only if each code shows the elapsed time. A negative TimeSpan has no equal in Excel and shows a minus sign.
+        /// </summary>
+        private static string FormatElapsedTime(object value, Section node, CultureInfo culture, bool isDate1904, LocaleCultureResolver localeCultureResolver)
         {
+            var tokens = node.GeneralTextDateDurationParts;
+            var minutes = node.Minutes;
+            var elapsedUnit = ClockCodes.GetLargestUnit(tokens, minutes);
+            var digits = GetFractionDigits(tokens);
+
+            var isElapsedOnly = true;
+            for (var i = 0; i < tokens.Count; i++)
+                isElapsedOnly &= ClockCodes.GetUnit(tokens, minutes, i) == elapsedUnit || !Token.IsDateCode(tokens[i]);
+
+            if (!isElapsedOnly)
+                ThrowIfNegative(value);
+
+            var roundedValue = RoundSubSeconds(value, digits);
+            TimeSpan timeSpan;
+            bool isNegative;
+            ExcelDateTime date = null;
+            if (roundedValue is TimeSpan)
+            {
+                timeSpan = (TimeSpan)roundedValue;
+                isNegative = timeSpan.Ticks < 0;
+            }
+            else
+            {
+                // Without a date, the caller shows the value as text
+                var days = Convert.ToDouble(roundedValue);
+                if (!isElapsedOnly && !ExcelDateTime.TryConvert(days, isDate1904, culture, out date))
+                    throw new FormatException("Unexpected date value");
+
+                // Excel shows -0.0000001 with [ss] as -00
+                timeSpan = RoundedDaysToTimeSpan(days, digits);
+                isNegative = isElapsedOnly && Convert.ToDouble(value) < 0;
+            }
+
             var result = new StringBuilder();
 
             // Excel shows one minus sign at the start of the text, also before a literal. The codes show no sign.
-            if (timeSpan.Ticks < 0 && !HidesSign(node))
+            if (isNegative && !node.HidesSign)
                 result.Append("-");
 
-            // Each code in brackets takes its whole units from the remaining time. [h]:[mm] shows the minutes after the hours.
-            var remainingTicks = timeSpan.Ticks;
-
-            // The values of the codes without brackets. Excel shows the elapsed time for h after [h] and for s after [s].
-            long? hours = null;
-            long minutes = Math.Abs(timeSpan.Minutes);
-            long seconds = Math.Abs(timeSpan.Seconds);
-
-            // The code s shows the elapsed seconds after [s]
-            var isSecondElapsed = false;
-
-            ExcelDateTime date = null;
-            var tokens = node.GeneralTextDateDurationParts;
+            var seconds = Math.Abs(timeSpan.Ticks / TimeSpan.TicksPerSecond);
+            var elapsedSeconds = seconds;
+            var isAfterOtherCode = false;
             for (var i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
                 var start = result.Length;
-                if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
+                var unit = ClockCodes.GetUnit(tokens, minutes, i);
+                if (unit != ClockCodes.None)
                 {
-                    hours = TakeUnits(ref remainingTicks, TimeSpan.TicksPerHour);
-                    AppendPadded(hours.Value, token.Length - 2, result);
+                    var isElapsed = unit == elapsedUnit;
+                    var units = (isElapsed ? elapsedSeconds : seconds) / ClockCodes.GetSeconds(unit);
+                    if (!isElapsed)
+                        units %= 60;
+
+                    // Only the code in brackets can have more than two digits: [hhh] hhh shows 60 days as 1440 1440
+                    var isBracket = Token.IsDurationPart(token);
+                    var width = isBracket ? token.Length - 2 : token.Length;
+                    AppendPadded(units, isElapsed && isBracket ? width : Math.Min(width, 2), result);
+                    if (isElapsed)
+                        node.Digits?.ReplaceCount(result, start);
+                    else
+                        node.Digits?.ReplaceDatePart(result, start);
                 }
-                else if (token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
+                else if (Token.IsSubSecond(token))
                 {
-                    AppendPadded(TakeUnits(ref remainingTicks, TimeSpan.TicksPerMinute), token.Length - 2, result);
+                    result.Append(FormatSubSeconds(Math.Abs(timeSpan.Milliseconds), token.Length - 1, culture));
+                    node.Digits?.Replace(result, start);
                 }
-                else if (token.StartsWith("[s", StringComparison.OrdinalIgnoreCase))
-                {
-                    seconds = TakeUnits(ref remainingTicks, TimeSpan.TicksPerSecond);
-                    minutes = 0; // The elapsed seconds include the minutes
-                    isSecondElapsed = true;
-                    AppendPadded(seconds, token.Length - 2, result);
-                }
-                else if (hours.HasValue && token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
-                {
-                    AppendPadded(hours.Value, token.Length, result);
-                }
-                else if (token == "/")
-                {
-                    result.Append(GetDateSeparator(culture));
-                }
-                else if (IsDateInDuration(tokens, i))
+                else if (Token.IsDateCode(token))
                 {
                     // The codes show no sign, so the date is that of the positive time
                     if (date == null && !ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out date))
                         throw new FormatException("Unexpected date value");
 
-                    result.Append(FormatDate(date, new List<string> { token }, node, culture, localeCultureResolver));
-                }
-                else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
-                {
-                    AppendPadded(minutes, token.Length, result);
-                }
-                else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
-                {
-                    // RoundSubSeconds already rounded the value to the displayed digits
-                    AppendPadded(seconds, token.Length, result);
-                }
-                else if (token.StartsWith(".0"))
-                {
-                    result.Append(FormatSubSeconds(Math.Abs(timeSpan.Milliseconds), token.Length - 1, culture));
+                    result.Append(FormatDate(date, i, i + 1, node, culture, localeCultureResolver));
                 }
                 else
                 {
-                    // The digits of a literal do not change
-                    FormatLiteral(token, result);
+                    AppendDateLiteral(tokens, ref i, culture, result);
                     continue;
                 }
 
-                if (token.StartsWith(".0"))
-                    node.Digits?.Replace(result, start);
-                else if (token[0] == '[' || token.StartsWith("h", StringComparison.OrdinalIgnoreCase) || (isSecondElapsed && token.StartsWith("s", StringComparison.OrdinalIgnoreCase)))
-                    node.Digits?.ReplaceCount(result, start);
-                else
-                    node.Digits?.ReplaceDatePart(result, start);
+                // After another code, Excel shows a different elapsed time
+                if (unit != elapsedUnit && !isAfterOtherCode)
+                {
+                    isAfterOtherCode = true;
+                    elapsedSeconds = GetSecondsOfLastPart(value is TimeSpan ? Math.Abs(((TimeSpan)value).TotalDays) : Math.Abs(Convert.ToDouble(value)), digits);
+                }
             }
 
             return result.ToString();
         }
 
         /// <summary>
-        /// Codes for a day, a month or a year show the date of an elapsed time: Excel shows 3.14159 with "[h] d" as 75 3.
-        /// An m or mm directly after [m] is the month. Else it is a minute after an hour or a second, or before a second.
-        /// Each other m is the month.
+        /// The elapsed seconds that Excel shows after another date or time code. Excel then reads the last part of the time as a number of days.
+        /// This part is the seconds with their fraction, or the shown digits of the fraction for a format such as ss.00.
+        /// 3.14159 days with "d [h]" has 53.876 seconds, and Excel shows 1293, the hours of 53.876 days.
         /// </summary>
-        private static bool IsDateInDuration(List<string> tokens, int index)
+        private static long GetSecondsOfLastPart(double days, int digits)
         {
-            var token = tokens[index];
-            if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase) || token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            if (!token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            return token.Length > 2 || !LookBackDatePart(tokens, index - 1, "h") && !LookBackDatePart(tokens, index - 1, "[h") &&
-                !LookBackDatePart(tokens, index - 1, "s") && !LookBackDatePart(tokens, index - 1, "[s") &&
-                (LookBackDatePart(tokens, index - 1, "[m") ||
-                    (!LookAheadDatePart(tokens, index + 1, "s") && !LookAheadDatePart(tokens, index + 1, "[s")));
+            SplitDays(days, digits, out var lastPart);
+            return SplitDays(lastPart, digits, out _);
         }
 
-        private static long TakeUnits(ref long ticks, long ticksPerUnit)
+        /// <summary>
+        /// Splits a number of days in the same steps as Excel, with half of the last shown digit added. Returns the whole seconds.
+        /// </summary>
+        private static long SplitDays(double days, int digits, out double lastPart)
         {
-            var units = Math.Abs(ticks / ticksPerUnit);
-            ticks %= ticksPerUnit;
-            return units;
+            var scale = TimeSpan.TicksPerSecond / TicksPerFractionDigit(digits);
+            var rounded = days + 0.5 / (86400 * scale);
+            var wholeDays = Math.Floor(rounded);
+            var hours = (rounded - wholeDays) * 24;
+            var minutes = (hours - Math.Floor(hours)) * 60;
+            var seconds = (minutes - Math.Floor(minutes)) * 60;
+            lastPart = digits == 0 ? seconds : (seconds - Math.Floor(seconds)) * scale;
+            return (long)wholeDays * 86400 + (long)hours * 3600 + (long)minutes * 60 + (long)seconds;
         }
 
         private static void AppendPadded(long value, int digits, StringBuilder result)
@@ -642,10 +644,11 @@ namespace ExcelNumberFormat
             result.Append(value.ToString("D" + digits, CultureInfo.InvariantCulture));
         }
 
-        private static string FormatDate(ExcelDateTime date, List<string> tokens, Section node, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
+        private static string FormatDate(ExcelDateTime date, int firstToken, int endToken, Section node, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
             var lcid = node.Lcid;
-            var containsAmPm = ContainsAmPm(tokens);
+            var tokens = node.GeneralTextDateDurationParts;
+            var containsAmPm = tokens.Exists(Token.IsAmPm);
 
             // The locale code selects the language of the month names, day names and AM/PM designators.
             // The separators, and the names for an unknown locale code, come from the culture of the call.
@@ -672,7 +675,7 @@ namespace ExcelNumberFormat
             CultureInfo calendarNames = null;
 
             var result = new StringBuilder();
-            for (var i = 0; i < tokens.Count; i++)
+            for (var i = firstToken; i < endToken; i++)
             {
                 var token = tokens[i];
                 var start = result.Length;
@@ -695,7 +698,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (IsMinute(tokens, i))
+                    if (node.Minutes[i])
                     {
                         var digits = token.Length;
                         result.Append(date.Minute.ToString("D" + digits));
@@ -779,6 +782,14 @@ namespace ExcelNumberFormat
                 {
                     result.Append(token.Length == 1 ? japaneseEra.Initial : token.Length == 2 ? japaneseEra.ShortName : japaneseEra.Name);
                 }
+                else if (Token.IsThaiYear(token))
+                {
+                    result.Append(GetThaiYear(date, year, node, token.Length));
+                }
+                else if (token == Token.ChineseAmPm)
+                {
+                    result.Append(date.Hour < 12 ? token.Substring(0, 2) : token.Substring(3));
+                }
                 else if (token[0] == 'e')
                 {
                     // Other locales print the four digit year. Excel shows the Gregorian year for the calendars 4, 5 and 7,
@@ -827,23 +838,10 @@ namespace ExcelNumberFormat
                 {
                     result.Append(FormatSubSeconds(date.Millisecond, token.Length - 1, culture));
                 }
-                else if (token == "/")
-                {
-                    result.Append(GetDateSeparator(culture));
-                }
-                else if (token == ",")
-                {
-                    while (i < tokens.Count - 1 && tokens[i + 1] == ",")
-                    {
-                        i++;
-                    }
-
-                    result.Append(",");
-                }
                 else
                 {
                     // The digits of a literal do not change
-                    FormatLiteral(token, result);
+                    AppendDateLiteral(tokens, ref i, culture, result);
                     continue;
                 }
 
@@ -855,6 +853,46 @@ namespace ExcelNumberFormat
             }
 
             return result.ToString();
+        }
+
+        /// <summary>
+        /// The year of the code b. Without a locale code, Excel adds the 543 years of the Thai calendar to the year.
+        /// With a locale code, it shows the year of the calendar: 2023 for [$-41E]b1bbbb.
+        /// b and bb show the third and the fourth digit of the year, and longer codes show all digits.
+        /// </summary>
+        private static string GetThaiYear(ExcelDateTime date, int year, Section node, int length)
+        {
+            var hasLocale = node.Lcid != null && node.Lcid.HasLocale;
+            if (!LocaleCalendar.HasOwnDates(node.Calendar))
+                year = date.Year;
+            if (!hasLocale || node.Calendar == LocaleCalendar.Thai)
+                year += ThaiYearOffset;
+
+            var text = year.ToString("D4", CultureInfo.InvariantCulture);
+            return length <= 2 ? text.Substring(2, 2) : text;
+        }
+
+        /// <summary>
+        /// Appends a token of a date or an elapsed time that is not a code. Commas next to each other show one comma.
+        /// </summary>
+        private static void AppendDateLiteral(List<string> tokens, ref int index, CultureInfo culture, StringBuilder result)
+        {
+            var token = tokens[index];
+            if (token == "/")
+            {
+                result.Append(GetDateSeparator(culture));
+            }
+            else if (token == ",")
+            {
+                while (index < tokens.Count - 1 && tokens[index + 1] == ",")
+                    index++;
+
+                result.Append(",");
+            }
+            else
+            {
+                FormatLiteral(token, result);
+            }
         }
 
         // The calendars with month and day names of their own. Excel shows these names also if the locale code has the language 409.
@@ -1061,7 +1099,7 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// The parts of a date and time that a date or duration section shows. The rules are those of FormatDate and FormatTimeSpan.
+        /// The parts of a date and time that a date or duration section shows. The rules are those of FormatDate and FormatElapsedTime.
         /// </summary>
         public static DateTimeParts GetDateTimeParts(Section section)
         {
@@ -1070,110 +1108,28 @@ namespace ExcelNumberFormat
             for (var i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
-                if (section.Type == SectionType.Duration)
-                {
-                    // FormatTimeSpan shows only these codes. It shows e, g and an h without [h] before it as literal text.
-                    if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
-                        parts |= DateTimeParts.Hour;
-                    else if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase))
-                        parts |= DateTimeParts.Day;
-                    else if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase))
-                        parts |= DateTimeParts.Year;
-                    else if (IsDateInDuration(tokens, i))
-                        parts |= DateTimeParts.Month;
-                    else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase) || token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
-                        parts |= DateTimeParts.Minute;
-                    else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase) || token.StartsWith("[s", StringComparison.OrdinalIgnoreCase) || token.StartsWith(".0"))
-                        parts |= DateTimeParts.Second;
-                }
-                else if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase) || token[0] == 'e')
-                    parts |= DateTimeParts.Year;
+                var unit = ClockCodes.GetUnit(tokens, section.Minutes, i);
+                if (unit == ClockCodes.Hour)
+                    parts |= DateTimeParts.Hour;
+                else if (unit == ClockCodes.Minute)
+                    parts |= DateTimeParts.Minute;
+                else if (unit == ClockCodes.Second || Token.IsSubSecond(token))
+                    parts |= DateTimeParts.Second;
                 else if (token.StartsWith("m", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (IsMinute(tokens, i))
-                        parts |= DateTimeParts.Minute;
-                    else
-                        parts |= DateTimeParts.Month;
-                }
+                    parts |= DateTimeParts.Month;
                 else if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase))
                     parts |= DateTimeParts.Day;
-                else if (token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
-                    parts |= DateTimeParts.Hour;
-                else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase) || token.StartsWith(".0"))
-                    parts |= DateTimeParts.Second;
+                else if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase) || token[0] == 'e' || Token.IsThaiYear(token))
+                    parts |= DateTimeParts.Year;
             }
 
             return parts;
         }
 
-        /// <summary>
-        /// The code m or mm of a date is the minute directly after an hour or directly before a second: ECMA-376 Part 1, 18.8.31.
-        /// Longer codes, such as mmm, are always the month.
-        /// </summary>
-        private static bool IsMinute(List<string> tokens, int index)
-        {
-            var token = tokens[index];
-            return token.Length <= 2 && token.StartsWith("m", StringComparison.OrdinalIgnoreCase) &&
-                (LookBackDatePart(tokens, index - 1, "h") || LookAheadDatePart(tokens, index + 1, "s"));
-        }
-
-        private static bool LookAheadDatePart(List<string> tokens, int fromIndex, string startsWith)
-        {
-            for (var i = fromIndex; i < tokens.Count; i++)
-            {
-                var token = tokens[i];
-                if (token.StartsWith(startsWith, StringComparison.OrdinalIgnoreCase))
-                    return true;
-                if (Token.IsDatePart(token))
-                    return false;
-            }
-
-            return false;
-        }
-
-        private static bool LookBackDatePart(List<string> tokens, int fromIndex, string startsWith)
-        {
-            for (var i = fromIndex; i >= 0; i--)
-            {
-                var token = tokens[i];
-                if (token.StartsWith(startsWith, StringComparison.OrdinalIgnoreCase))
-                    return true;
-                if (Token.IsDatePart(token))
-                    return false;
-            }
-
-            return false;
-        }
-
-        private static bool ContainsAmPm(List<string> tokens)
-        {
-            foreach (var token in tokens)
-            {
-                if (string.Compare(token, "am/pm", StringComparison.OrdinalIgnoreCase) == 0)
-                {
-                    return true;
-                }
-
-                if (string.Compare(token, "a/p", StringComparison.OrdinalIgnoreCase) == 0)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        // Hide sign under certain conditions and section index
-        // A first or second section with a condition hides the sign only when no positive value meets the condition.
-        static bool HidesSign(Section node)
-        {
-            return (node.Condition != null && node.SectionIndex <= 1) ? !node.Condition.CanMatchPositive() : node.SectionIndex == 1;
-        }
-
         static double ToDoubleHidingSign(object value, Section node, CultureInfo culture)
         {
             var number = Convert.ToDouble(value, culture);
-            return HidesSign(node) ? Math.Abs(number) : number;
+            return node.HidesSign ? Math.Abs(number) : number;
         }
 
         static string FormatNumber(double value, DecimalSection format, CultureInfo culture, DigitSystem digits)
@@ -1199,7 +1155,8 @@ namespace ExcelNumberFormat
             var thousandsString = valueStrings[0];
             var decimalString = valueStrings.Length > 1 ? valueStrings[1].TrimEnd('0') : "";
 
-            if (value < 0)
+            // Excel shows no sign if all shown digits are 0: -0.4 shows as 0 with the format 0
+            if (value < 0 && HasDigitAboveZero(valueString))
             {
                 result.Append("-");
             }
@@ -1217,6 +1174,17 @@ namespace ExcelNumberFormat
             {
                 FormatDecimals(decimalString, afterDecimal, digits, result);
             }
+        }
+
+        private static bool HasDigitAboveZero(string text)
+        {
+            foreach (var c in text)
+            {
+                if (c >= '1' && c <= '9')
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1434,14 +1402,21 @@ namespace ExcelNumberFormat
 
             if (format.Fraction.IntegerPart != null)
             {
+                // The denominator 1 leaves no fraction. Excel then rounds the complete number on 15 digits: 2.4999999999999991 shows as 3 with 0 ?/1.
+                if (format.Fraction.DenominatorConstant == 1)
+                    value = double.Parse(RoundToFixed(value, 0), CultureInfo.InvariantCulture);
+
                 integral = Math.Truncate(value);
                 value -= integral;
             }
 
             if (format.Fraction.DenominatorConstant != 0)
             {
+                // Half away from zero: 1/16 with ?/8 shows as 1/8. The factor also rounds up a number that is one bit below the half, as in Excel.
                 denominator = format.Fraction.DenominatorConstant;
-                var rr = Math.Round(value * denominator);
+                var rr = Math.Round(value * (1 + DoubleEpsilon) * denominator, MidpointRounding.AwayFromZero);
+                if (format.Fraction.IntegerPart == null && rr > MaxConstantNumerator)
+                    throw new FormatException("The numerator is too large");
 
                 // Without an integer part the fraction stays improper (7/4), otherwise a carry goes to the integer part
                 if (format.Fraction.IntegerPart != null)
@@ -1455,6 +1430,9 @@ namespace ExcelNumberFormat
             }
             else
             {
+                if (format.Fraction.IntegerPart == null && value >= int.MaxValue)
+                    throw new FormatException("The numerator is too large");
+
                 var denominatorDigits = Math.Min(GetDigitCount(format.Fraction.Denominator), 7);
                 GetFraction(value, (int)Math.Pow(10, denominatorDigits) - 1, out numerator, out denominator);
 
@@ -1472,19 +1450,20 @@ namespace ExcelNumberFormat
 
             var result = new StringBuilder();
 
-            if (sign)
+            // Without an integer part, a fraction of 0 has no sign: -0.004 shows as 0/1 with ?/?, but as -0/1 with # 0/0
+            if (sign && (format.Fraction.IntegerPart != null || numerator != 0))
                 result.Append("-");
 
             var separatorLength = 0;
             if (format.Fraction.IntegerPart != null)
             {
-                // The value 0 shows a 0 for the last "?" also if the fraction shows its own 0
-                var lastPlaceholder = format.Fraction.IntegerPart.FindLast(Token.IsPlaceholder);
-                var significantZero = hideFraction || (numerator == 0 && lastPlaceholder == "?");
-                FormatThousands(integral.ToString("F0", CultureInfo.InvariantCulture), false, significantZero, format.Fraction.IntegerPart, culture, format.Digits, result);
+                // A "?" in the integer part or at the start of the numerator keeps the width of a hidden integer part.
+                // The value 0 then shows a 0 in the integer part also if the fraction shows its own 0.
+                var keepsWidth = format.Fraction.IntegerPart.Contains("?") || format.Fraction.Numerator.Find(Token.IsPlaceholder) == "?";
+                var significantZero = hideFraction || (numerator == 0 && keepsWidth);
+                FormatThousands(integral.ToString("F0", CultureInfo.InvariantCulture), format.Fraction.ThousandSeparator, significantZero, format.Fraction.IntegerPart, culture, format.Digits, result);
 
-                // Excel hides the literals between the integer part and the fraction if one of the two parts is hidden.
-                // A "?" in a part next to them keeps their width as spaces.
+                // Excel hides the literals between the integer part and the fraction if one of the two parts is hidden
                 var separatorStart = result.Length;
                 FormatThousands("", false, false, format.Fraction.IntegerSuffix, culture, format.Digits, result);
                 separatorLength = result.Length - separatorStart;
@@ -1493,7 +1472,7 @@ namespace ExcelNumberFormat
                 if (hideInteger || hideFraction)
                     result.Length = separatorStart;
 
-                if (hideInteger && (format.Fraction.IntegerPart.Contains("?") || format.Fraction.Numerator.Contains("?")))
+                if (hideInteger && keepsWidth)
                     result.Append(' ', separatorLength);
             }
 
@@ -1532,6 +1511,11 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
+        /// <summary>
+        /// The limit 2^31 of a product in <see cref="GetFraction"/>. It is from the function convergent of the DnaCalc repository.
+        /// </summary>
+        const double MaxNumeratorProduct = 2147483648;
+
         // Adapted from ssf.js 'frac()' helper
         static void GetFraction(double x, int D, out double nom, out int den)
         {
@@ -1547,6 +1531,15 @@ namespace ExcelNumberFormat
             while (Q_1 < D)
             {
                 A = Math.Floor(B);
+
+                // Excel keeps the previous fraction if the product is too large: 32768 + 2^-16 shows as 32768/1 with ?/???????
+                if (A * P_1 >= MaxNumeratorProduct)
+                {
+                    P = P_1;
+                    Q = Q_1;
+                    break;
+                }
+
                 P = A * P_1 + P_2;
                 Q = A * Q_1 + Q_2;
                 if ((B - A) < 0.00000005) break;

@@ -108,16 +108,17 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestDatePartsOfElapsedTimeAgreeWithFormat()
         {
-            // In an elapsed time, Format shows the date for d and y. It shows an h without [h] before it as literal text.
-            // Excel 16 for Windows shows "[m] h" as 23 1293, and no rule for that text is known. The other texts are not verified with Excel.
+            // In an elapsed time, Format shows the date for d, y and e. Excel 16 for Windows shows 3.14159 with "[m] h" as 23 1293.
+            // The other texts follow from the rules in ElapsedTimeTests.
             Assert.AreEqual("12 0", new NumberFormat("[h] d").Format(0.5, CultureInfo.InvariantCulture));
             Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Day, Parts("[h] d"));
-            Assert.AreEqual("1 30:00", new NumberFormat("d [h]:mm").Format(1.25, CultureInfo.InvariantCulture));
+            Assert.AreEqual("1 12:00", new NumberFormat("d [h]:mm").Format(1.25, CultureInfo.InvariantCulture));
             Assert.AreEqual(DateTimeParts.Day | DateTimeParts.Hour | DateTimeParts.Minute, Parts("d [h]:mm"));
-            Assert.AreEqual("4523 h", new NumberFormat("[m] h").Format(3.14159, CultureInfo.InvariantCulture));
-            Assert.AreEqual(DateTimeParts.Minute, Parts("[m] h"));
-            Assert.AreEqual("75 e", new NumberFormat("[h] e").Format(3.14159, CultureInfo.InvariantCulture));
-            Assert.AreEqual(DateTimeParts.Hour, Parts("[h] e"));
+            Assert.AreEqual("23 1293", new NumberFormat("[m] h").Format(3.14159, CultureInfo.InvariantCulture));
+            Assert.AreEqual(DateTimeParts.Minute | DateTimeParts.Hour, Parts("[m] h"));
+            Assert.AreEqual("75 1900", new NumberFormat("[h] e").Format(3.14159, CultureInfo.InvariantCulture));
+            Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Year, Parts("[h] e"));
+            Assert.AreEqual(DateTimeParts.Year, Parts("bbbb"));
             Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Month, Parts("h mmm"));
             Assert.AreEqual(DateTimeParts.Year | DateTimeParts.Minute | DateTimeParts.Second, Parts("yyyy [mm]:ss"));
         }

@@ -9,6 +9,11 @@ namespace ExcelNumberFormat
         public List<string> IntegerPart { get; set; }
 
         /// <summary>
+        /// The integer part shows thousand separators.
+        /// </summary>
+        public bool ThousandSeparator { get; set; }
+
+        /// <summary>
         /// Gets or sets the literals between the last placeholder of the integer part and the numerator.
         /// </summary>
         public List<string> IntegerSuffix { get; set; }
@@ -29,26 +34,15 @@ namespace ExcelNumberFormat
 
         static public bool TryParse(List<string> tokens, out FractionSection format)
         {
-            List<string> numeratorParts = null;
-            List<string> denominatorParts = null;
-
-            for (var i = 0; i < tokens.Count; i++)
-            {
-                var part = tokens[i];
-                if (part == "/")
-                {
-                    numeratorParts = tokens.GetRange(0, i);
-                    i++;
-                    denominatorParts = tokens.GetRange(i, tokens.Count - i);
-                    break;
-                }
-            }
-
-            if (numeratorParts == null)
+            var slash = tokens.IndexOf("/");
+            if (slash < 0 || !IsValid(tokens, slash))
             {
                 format = null;
                 return false;
             }
+
+            var numeratorParts = tokens.GetRange(0, slash);
+            var denominatorParts = tokens.GetRange(slash + 1, tokens.Count - slash - 1);
 
             GetNumerator(numeratorParts, out var integerPart, out var integerSuffix, out var numeratorPart);
 
@@ -58,9 +52,22 @@ namespace ExcelNumberFormat
                 return false;
             }
 
+            var thousandSeparator = false;
+            if (integerPart != null)
+            {
+                // The integer part ends at its last placeholder, also after the function of each comma is known
+                var integerTokens = new List<string>(integerPart);
+                integerTokens.AddRange(integerSuffix);
+                integerTokens = DecimalSection.ResolveCommas(integerTokens, out thousandSeparator, out _);
+                var integerEnd = integerTokens.FindLastIndex(Token.IsPlaceholder) + 1;
+                integerPart = integerTokens.GetRange(0, integerEnd);
+                integerSuffix = integerTokens.GetRange(integerEnd, integerTokens.Count - integerEnd);
+            }
+
             format = new FractionSection()
             {
                 IntegerPart = integerPart,
+                ThousandSeparator = thousandSeparator,
                 IntegerSuffix = integerSuffix,
                 Numerator = numeratorPart,
                 DenominatorPrefix = denominatorPrefix,
@@ -72,6 +79,88 @@ namespace ExcelNumberFormat
             };
 
             return true;
+        }
+
+        /// <summary>
+        /// Excel does not accept a second fraction, an exponent, or a decimal separator in the digits of the fraction.
+        /// These are some of the rules of the function fraction_layout in the DnaCalc repository.
+        /// </summary>
+        static bool IsValid(List<string> tokens, int slash)
+        {
+            if (tokens.LastIndexOf("/") != slash || tokens.Exists(Token.IsExponent) || !IsValidNumerator(tokens, slash))
+                return false;
+
+            // The decimal separator can not be before the first digits of the denominator or directly after them
+            var hasDigit = false;
+            for (var i = slash + 1; i < tokens.Count; i++)
+            {
+                if (tokens[i] == ".")
+                    return false;
+
+                var isDigit = IsPlaceholderOrDigit(tokens[i]);
+                if (hasDigit && !isDigit && tokens[i] != ",")
+                    break;
+
+                hasDigit |= isDigit;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// After the decimal separator, a placeholder is valid only in digits that follow a text, and only once.
+        /// A percent sign is not a text. A comma after a digit or after the decimal separator is also not a text.
+        /// </summary>
+        static bool IsValidNumerator(List<string> tokens, int slash)
+        {
+            var point = tokens.IndexOf(".");
+            if (point < 0)
+                return true;
+
+            var isAfterText = false;
+            var hasText = false;
+            var hasPlaceholder = false;
+            var isCommaText = false;
+            for (var i = point + 1; i < slash; i++)
+            {
+                var token = tokens[i];
+                if (IsPlaceholderOrDigit(token))
+                {
+                    if (isAfterText && hasPlaceholder)
+                        return false;
+
+                    hasText |= isAfterText;
+                    isAfterText = false;
+                    isCommaText = false;
+                    if (Token.IsPlaceholder(token))
+                    {
+                        if (!hasText)
+                            return false;
+
+                        hasPlaceholder = true;
+                    }
+                }
+                else if (token == ".")
+                {
+                    isCommaText = false;
+                }
+                else if (token == "%")
+                {
+                    isCommaText = true;
+                }
+                else if (token[0] != '*' && (token != "," || isCommaText))
+                {
+                    isAfterText = true;
+                    isCommaText = true;
+                }
+            }
+
+            return true;
+        }
+
+        static bool IsPlaceholderOrDigit(string token)
+        {
+            return Token.IsPlaceholder(token) || Token.IsDigit19(token);
         }
 
         static void GetNumerator(List<string> tokens, out List<string> integerPart, out List<string> integerSuffix, out List<string> numeratorPart)

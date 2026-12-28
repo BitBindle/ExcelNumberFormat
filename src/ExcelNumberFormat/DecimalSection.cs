@@ -18,13 +18,10 @@ namespace ExcelNumberFormat
 
         public static bool TryParse(List<string> tokens, out DecimalSection format)
         {
+            tokens = ResolveCommas(tokens, out var thousandSeparator, out var divisor);
             if (Parser.ParseNumberTokens(tokens, 0, out var beforeDecimal, out var decimalSeparator, out var afterDecimal) == tokens.Count)
             {
-                var divisor = GetTrailingCommasDivisor(beforeDecimal) * GetTrailingCommasDivisor(afterDecimal);
                 var multiplier = GetPercentMultiplier(tokens);
-
-                if (beforeDecimal != null)
-                    QuoteLeadingCommas(beforeDecimal);
 
                 format = new DecimalSection()
                 {
@@ -33,7 +30,7 @@ namespace ExcelNumberFormat
                     AfterDecimal = afterDecimal,
                     PercentMultiplier = multiplier,
                     ThousandDivisor = divisor,
-                    ThousandSeparator = HasThousandSeparator(beforeDecimal)
+                    ThousandSeparator = thousandSeparator
                 };
 
                 return true;
@@ -57,47 +54,82 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Returns true if a comma shows the thousand separators. Such a comma is between two placeholders before the decimal separator.
-        /// The commas directly after the last placeholder divide the value and do not count.
+        /// Finds the function of each comma. Commas next to each other have one function.
+        /// Commas that are not directly after a digit are one comma of text: Excel shows 1234567 with "0\x,0" as 123456x,7.
+        /// Commas between two digits before the decimal separator show the thousand separators.
+        /// Each of the other commas directly after a digit or the decimal separator divides the number by 1000.
+        /// It has no effect if a text and then a digit or a decimal separator follow, or after the decimal separator between two digits.
+        /// The package shows the character of a fill code such as "*x" one time, so a fill code is a text here. DnaCalc ignores it.
         /// </summary>
-        internal static bool HasThousandSeparator(List<string> beforeDecimal)
+        /// <returns>The tokens without the commas that are not text.</returns>
+        internal static List<string> ResolveCommas(List<string> tokens, out bool thousandSeparator, out double divisor)
         {
-            if (beforeDecimal == null)
-                return false;
+            thousandSeparator = false;
+            divisor = 1;
+            if (!tokens.Contains(","))
+                return tokens;
 
-            var last = beforeDecimal.FindLastIndex(Token.IsPlaceholder);
-            for (var i = beforeDecimal.FindIndex(Token.IsPlaceholder) + 1; i < last; i++)
+            var result = new List<string>(tokens.Count);
+            var isAfterPoint = false;
+            for (var i = 0; i < tokens.Count; i++)
             {
-                if (beforeDecimal[i] == ",")
+                var token = tokens[i];
+                if (token != ",")
+                {
+                    isAfterPoint |= token == ".";
+                    result.Add(token);
+                    continue;
+                }
+
+                var isAfterDigit = i > 0 && IsDigit(tokens[i - 1]);
+                var isText = !isAfterDigit && (i == 0 || tokens[i - 1] != ".");
+                var count = 1;
+                while (i + 1 < tokens.Count && tokens[i + 1] == ",")
+                {
+                    i++;
+                    count++;
+                }
+
+                var isBeforeDigit = i + 1 < tokens.Count && IsDigit(tokens[i + 1]);
+                if (isText)
+                {
+                    result.Add("\",\"");
+                }
+                else if (!isBeforeDigit)
+                {
+                    if (!HasDigitAfterText(tokens, i + 1))
+                    {
+                        for (var j = 0; j < count; j++)
+                            divisor *= 1000;
+                    }
+                }
+                else if (isAfterDigit && !isAfterPoint)
+                {
+                    thousandSeparator = true;
+                }
+            }
+
+            return result;
+        }
+
+        private static bool HasDigitAfterText(List<string> tokens, int index)
+        {
+            var hasText = false;
+            for (; index < tokens.Count; index++)
+            {
+                var token = tokens[index];
+                if (!IsDigit(token) && token != "." && token != "," && token != "%")
+                    hasText = true;
+                else if (hasText && (IsDigit(token) || token == "."))
                     return true;
             }
 
             return false;
         }
 
-        static double GetTrailingCommasDivisor(List<string> tokens)
+        private static bool IsDigit(string token)
         {
-            // Each comma directly after the last placeholder divides the result by 1000.
-            // Excel does this for the digits before and after the decimal separator: "#,.#," divides by 1000 two times.
-            var divisor = 1.0;
-            var last = tokens != null ? tokens.FindLastIndex(Token.IsPlaceholder) : -1;
-            if (last < 0)
-                return divisor;
-
-            for (var i = last + 1; i < tokens.Count && tokens[i] == ","; i++)
-                divisor *= 1000.0;
-
-            return divisor;
-        }
-
-        static void QuoteLeadingCommas(List<string> tokens)
-        {
-            // Excel shows a comma before the first placeholder as text: ",#" shows 1234567 as ,1234567
-            for (var i = 0; i < tokens.Count && !Token.IsPlaceholder(tokens[i]); i++)
-            {
-                if (tokens[i] == ",")
-                    tokens[i] = "\",\"";
-            }
+            return Token.IsPlaceholder(token) || Token.IsDigit19(token);
         }
     }
 }

@@ -4,8 +4,6 @@ namespace ExcelNumberFormat
 {
     internal class Section
     {
-        public int SectionIndex { get; set; }
-
         public SectionType Type { get; set; }
 
         public NumberFormatColor Color { get; set; }
@@ -24,6 +22,16 @@ namespace ExcelNumberFormat
         public DecimalSection Number { get; set; }
 
         public List<string> GeneralTextDateDurationParts { get; set; }
+
+        /// <summary>
+        /// For each token of a date or duration section: true if the token is a minute.
+        /// </summary>
+        public bool[] Minutes { get; set; }
+
+        /// <summary>
+        /// The section shows a negative number without its sign.
+        /// </summary>
+        public bool HidesSign { get; set; }
 
         public WindowsLanguageCodeIdentifier Lcid { get; set; }
 

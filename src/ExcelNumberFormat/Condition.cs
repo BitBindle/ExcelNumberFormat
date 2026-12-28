@@ -27,19 +27,29 @@
         }
 
         /// <summary>
-        /// True if a positive value can meet the condition.
+        /// True if the section after this condition gets a negative number without its sign, as in "[>0]0;0".
+        /// Only an inequality with a value of 0 or less hides the sign: "[>=100]0;0.00" shows -1.5 as -1.50.
         /// </summary>
-        public bool CanMatchPositive()
+        public bool HidesSignOfNextSection()
+        {
+            return Operator != "=" && Value <= 0;
+        }
+
+        /// <summary>
+        /// True if only negative numbers can meet the condition. "[&lt;=0]" also matches 0, so its section keeps the sign.
+        /// </summary>
+        public bool MatchesOnlyNegative()
         {
             switch (Operator)
             {
                 case "<":
+                    return Value <= 0;
                 case "<=":
                 case "=":
-                    return Value > 0;
+                    return Value < 0;
             }
 
-            return true;
+            return false;
         }
     }
 }

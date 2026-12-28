@@ -31,8 +31,20 @@ namespace ExcelNumberFormat.Tests
             // The day 0 is January 0, 1900. Weekday1900Tests has more tests of this day.
             Assert.AreEqual("1900-01-00 0:00", Format(0, "yyyy-mm-dd h:mm"));
 
-            // The value rounds to zero seconds. The text is not verified with Excel.
-            Assert.AreEqual("0:00", Format(-0.4 / 86400, "h:mm"));
+        }
+
+        // Excel 16 for Windows shows -0.0000001 with "[ss]" as -00, so it tests the sign before it rounds the number.
+        // The source of that result is the file fb1-TEXT.json of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
+        // These formats have no value for a negative number. No Excel result is known for these numbers with these formats.
+        [TestCase(-0.000001, "yyyy-mm-dd", "-1E-06")]
+        [TestCase(-0.0000001, "h:mm", "-1E-07")]
+        [TestCase(-0.0000001, "[h]:mm", "-1E-07")]
+        [TestCase(-0.0000001, "[ss].0", "-1E-07")]
+        [TestCase(-0.0000001, "[$-F400]h:mm:ss AM/PM", "-1E-07")]
+        [TestCase(-0.0000001, "[$-F800]dddd", "-1E-07")]
+        public void TestNegativeNumberThatRoundsToZeroHasNoDate(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
         }
 
         // Excel 16 for Windows gives these texts for =TEXT(value, format) in a workbook with the 1904 date system.

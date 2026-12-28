@@ -32,7 +32,7 @@ namespace ExcelNumberFormat.Tests
             Test(-9, "[=-10]#\" Wow\"", "-9");
         }
 
-        // Excel hides the minus sign only when no positive value meets the condition of the section
+        // Excel hides the minus sign only when no value from 0 on meets the condition of the section
         // (andersnm/ExcelNumberFormat#55: "[<2]0" shows -1 as "-1"). In FormatConditionTests.xlsx, the rows of the
         // conditions that hide the sign are typed values, not Excel results, so these expected values come from #55.
         [TestMethod]
@@ -46,10 +46,56 @@ namespace ExcelNumberFormat.Tests
             Test(-10, "[<=-10]#\" Wow\"", "10 Wow");
             Test(-10, "[=-10]#\" Wow\"", "10 Wow");
             Test(-5, "[<0]0", "5");
-            Test(-5, "[<=0]0;0", "5");
             Test(-150, "[>100]0;[<-100]0;0", "150");
             Test(-5, "[>100]0;[>-50]0;0", "-5");
             Test(-5, "[>100]0;[>50]0;[<0]0", "-5");
+        }
+
+        // Excel 16 for Windows gives these results of =TEXT(value, format)
+        [TestMethod]
+        public void TestSectionAfterACondition()
+        {
+            Test(-1.5, "[>=100]0;0.00", "-1.50");
+            Test(-1234.5, "[>=100]# ?/?;0.00", "-1234.50");
+            Test(-0.4, "[>5]0;[>3]0;0", "0");
+        }
+
+        // The condition also matches 0, so the section keeps the sign.
+        // The rule is from the function negative_only in the file code.rs of the DnaCalc repository (MIT license).
+        // Its question to Excel is =TEXT(-5,"[<=0]""a"";""b""") in functions-TEXT-SIGNS.json. The answer is not in that repository.
+        [TestMethod]
+        public void TestConditionThatMatchesZeroKeepsSign()
+        {
+            Test(-5, "[<=0]0;0", "-5");
+            Test(-5, "[>5]0;[<=0]0;0", "-5");
+        }
+
+        // The rule is from the file code.rs of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
+        // The second section hides the sign only if the first condition is an inequality with a value of 0 or less.
+        [TestMethod]
+        public void TestSectionAfterAnInequalityWithAValueOfZeroOrLess()
+        {
+            Test(-5, "[>0]0;0", "5");
+            Test(-5, "[>=0]0;0", "5");
+            Test(-5, "[>-1]0;0", "5");
+            Test(-5, "[<=-10]0;0", "5");
+            Test(-5, "[=0]0;0", "-5");
+
+            // A last section with @ is only for text
+            Test(-5, "[>=100]0;0;@", "-5");
+
+            // With three sections, the second section is for negative numbers
+            Test(-5, "[>=100]0;0;0", "5");
+        }
+
+        [TestMethod]
+        public void TestNumberThatShowsOnlyZerosHasNoSign()
+        {
+            // Excel 16 shows -0.004 with these formats as 0 and 0.00. The source is the file excel-formats.tsv of the DnaCalc repository.
+            Test(-0.004, "0", "0");
+            Test(-0.004, "0.00", "0.00");
+            Test(-0.004, "#,##0", "0");
+            Test(-0.006, "0.00", "-0.01");
         }
     }
 }
