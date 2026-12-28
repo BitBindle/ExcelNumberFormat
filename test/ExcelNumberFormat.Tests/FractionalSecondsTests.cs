@@ -32,9 +32,12 @@ namespace ExcelNumberFormat.Tests
             Test(3661.26 / 86400, "h:mm:ss.0", "1:01:01.3");
             Test(3661.26 / 86400, "h:mm:ss.00", "1:01:01.26");
 
-            // Two sources do not agree here. This test had the value 00:12.35, with the comment that Excel 16 shows it.
-            // The rule from the DnaCalc repository gives 00:12.34, and it also gives each recorded time there: each step rounds to a double.
-            Test(12.345 / 86400, "mm:ss.00", "00:12.34");
+            // The double for the fraction of the second is below 35 hundredths, but Excel rounds up
+            Test(12.345 / 86400, "mm:ss.00", "00:12.35");
+            Test(12.345 / 86400, "ss.0", "12.3");
+            Test(12.355 / 86400, "ss.00", "12.36");
+            Test(0.125 / 86400, "ss.00", "00.13");
+            Test(1.005 / 86400, "ss.00", "01.01");
 
             // Rounding carries into seconds, minutes and hours
             Test(59.96 / 86400, "mm:ss.0", "01:00.0");

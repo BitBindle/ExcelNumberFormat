@@ -149,7 +149,8 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("大 01", Format(4595, "gg ee", japanese));
             Assert.AreEqual("平成1", Format(32516, "ggge", japanese));
 
-            // The code B1 and a calendar value without a calendar do not change the era (DnaCalc, functions locale_tag and writes_japanese_era)
+            // The code B1 does not change the era (DnaCalc, functions locale_tag and writes_japanese_era).
+            // With the number 18 (hexadecimal), which is not a calendar, the culture decides. No Excel result is known for that format in Japanese.
             Assert.AreEqual("5", Format(45000, "b1e", japanese));
             Assert.AreEqual("5", Format(45000, "[$-180411]e", japanese));
 

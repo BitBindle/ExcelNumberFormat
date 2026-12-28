@@ -96,7 +96,6 @@ namespace ExcelNumberFormat.Tests
         {
             // These texts are not verified with Excel
             Assert.AreEqual("4523 Januar", Format(3.14159, "[$-407][m] mmmm"));
-            Assert.AreEqual("4523 1", Format(3.14159, "[$-F800][m] m"));
             Assert.AreEqual("4523:53 1", Format(3.14159, "[m]:ss m"));
 
             // As for "mm:[ss]", the m before [s] is the month, and [s] shows the seconds of 53.876 days

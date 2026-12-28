@@ -31,6 +31,9 @@ namespace ExcelNumberFormat
             if (exponentIndex < 0)
                 return false;
 
+            if (HasCommaBetweenDigits(tokens, exponentIndex))
+                return false;
+
             var power = RemoveCommas(tokens.GetRange(exponentIndex, tokens.Count - exponentIndex));
             tokens = DecimalSection.ResolveCommas(tokens.GetRange(0, exponentIndex), out var thousandSeparator, out _);
             tokens.AddRange(power);
@@ -56,14 +59,13 @@ namespace ExcelNumberFormat
             if (powerPosition < 0)
                 powerPosition = tokens.Count;
 
-            // Excel shows a 0 for each placeholder after the first 0 of the exponent, and no padding for the placeholders before it.
-            // Without a 0, a "?" shows a space.
+            // Excel shows a 0 for each placeholder after the first 0 of the exponent. Before it, a "?" shows a space: "0E+?0" shows 1234.5 as "1E+ 3".
             var powerTokens = tokens.GetRange(powerPosition, tokens.Count - powerPosition);
             var firstZero = powerTokens.IndexOf("0");
-            for (var i = 0; i < powerTokens.Count && firstZero >= 0; i++)
+            for (var i = firstZero; i >= 0 && i < powerTokens.Count; i++)
             {
                 if (Token.IsPlaceholder(powerTokens[i]))
-                    powerTokens[i] = i >= firstZero ? "0" : "#";
+                    powerTokens[i] = "0";
             }
 
             format = new ExponentialSection()
@@ -78,6 +80,29 @@ namespace ExcelNumberFormat
             };
 
             return true;
+        }
+
+        /// <summary>
+        /// Excel 16 for Windows does not accept a comma between two digits of the exponent, such as "0E+0,00".
+        /// Excel 2008 for Mac shows such a comma after a lower case e: "e+000,00".
+        /// </summary>
+        private static bool HasCommaBetweenDigits(List<string> tokens, int exponentIndex)
+        {
+            if (tokens[exponentIndex][0] == 'e')
+                return false;
+
+            var hasCommaAfterDigit = false;
+            for (var i = exponentIndex + 1; i < tokens.Count; i++)
+            {
+                if (tokens[i] == ",")
+                    hasCommaAfterDigit |= IsDigit(tokens[i - 1]);
+                else if (hasCommaAfterDigit && IsDigit(tokens[i]))
+                    return true;
+                else
+                    hasCommaAfterDigit = false;
+            }
+
+            return false;
         }
 
         /// <summary>

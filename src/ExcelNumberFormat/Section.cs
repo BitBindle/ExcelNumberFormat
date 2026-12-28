@@ -34,6 +34,11 @@ namespace ExcelNumberFormat
         public bool[] Minutes { get; set; }
 
         /// <summary>
+        /// The section has only codes in brackets and shows each value as General, such as [Red] or [&lt;0].
+        /// </summary>
+        public bool IsImplicitGeneral { get; set; }
+
+        /// <summary>
         /// The section shows a negative number without its sign.
         /// </summary>
         public bool HidesSign { get; set; }

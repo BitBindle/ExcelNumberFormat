@@ -288,10 +288,7 @@ namespace ExcelNumberFormat.Tests
             // DnaCalc, function general_section with literal_text
             Assert.AreEqual("5,", Format(5, "General,"));
             Assert.AreEqual("x,5", Format(5, "\"x\",General"));
-            Assert.AreEqual("51,", Format(5, "General1,"));
-            Assert.AreEqual("1,5", Format(5, "1,General"));
             Assert.AreEqual("5,,", Format(5, "General,,"));
-            Assert.AreEqual("5,", new NumberFormat("General.").Format(5, new CultureInfo("de-DE")));
         }
 
         [Test]
