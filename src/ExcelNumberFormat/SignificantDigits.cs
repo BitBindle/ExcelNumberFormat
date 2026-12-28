@@ -1,26 +1,155 @@
 ﻿using System;
-using System.Globalization;
 
 namespace ExcelNumberFormat
 {
     /// <summary>
     /// The significant digits of a number. Excel uses 15 of them, so 2.675 rounds to 2.68, although the double is a little smaller.
+    /// Excel calculates the digits with 64 bits, see <see cref="RegisterNumber"/>. So the last digit of a number near a half can be different from the exact result:
+    /// 7200547821627.375 is 7200547821627.37, and 999999999999999.5 is 999999999999999.
     /// </summary>
     internal static class SignificantDigits
     {
-        private const int MaxDigits = 15;
+        public const int MaxDigits = 15;
 
         /// <summary>
-        /// Returns 15 digits that start with the first significant digit. The number 0 has only zeros.
+        /// The fraction 0.1 with 64 bits. A smaller fraction starts with a zero.
+        /// </summary>
+        private const ulong TenthOfFraction = ulong.MaxValue / 10 + 1;
+
+        /// <summary>
+        /// The half of the last digit for a number of digits, as fractions with 64 bits. Excel removes the other bits.
+        /// </summary>
+        private static readonly ulong[] HalfDigits = GetHalfDigits();
+
+        /// <summary>
+        /// Returns 15 digits that start with the first significant digit. The number 0 and a number below the normal range have only zeros.
         /// </summary>
         /// <param name="value">A number that is not negative.</param>
         /// <param name="integerLength">The number of digits before the decimal separator: 3 for 123.4, 0 for 0.12 and -1 for 0.012.</param>
         public static string Get(double value, out int integerLength)
         {
-            // The text is d.ddddddddddddddE+ddd
-            var text = value.ToString("E14", CultureInfo.InvariantCulture);
-            integerLength = int.Parse(text.Substring(MaxDigits + 2), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) + 1;
-            return text[0] + text.Substring(2, MaxDigits - 1);
+            var digits = new char[MaxDigits];
+            integerLength = 1;
+            if (value >= ExponentialFormatter.MinNormal)
+            {
+                const int maxWholeBits = 16;
+                var number = RegisterNumber.From(value);
+                var wholeBits = number.Exponent + 64;
+                if (wholeBits > 0 && wholeBits <= maxWholeBits)
+                    integerLength = ReadWithWholePart(digits, number.Bits >> -number.Exponent, number.Bits << wholeBits);
+                else
+                    integerLength = ReadScaled(digits, number, wholeBits);
+            }
+            else
+            {
+                AppendZeros(digits, 0);
+            }
+
+            return new string(digits);
+        }
+
+        private static ulong[] GetHalfDigits()
+        {
+            // A number has at most one zero before the first digit
+            var halves = new ulong[MaxDigits + 2];
+            var half = 1UL << 63;
+            for (var i = 0; i < halves.Length; i++, half /= 10)
+                halves[i] = half;
+
+            return halves;
+        }
+
+        /// <summary>
+        /// Reads a number from 1 up to 65536. Excel does not scale it.
+        /// </summary>
+        private static int ReadWithWholePart(char[] digits, ulong whole, ulong fraction)
+        {
+            var length = GetLength(whole);
+            var sum = fraction + HalfDigits[MaxDigits - length];
+            if (sum < fraction)
+                length = GetLength(++whole);
+
+            for (var i = length - 1; i >= 0; i--, whole /= 10)
+                digits[i] = (char)('0' + whole % 10);
+
+            AppendFraction(digits, length, sum);
+            return length;
+        }
+
+        private static int GetLength(ulong whole)
+        {
+            var length = 1;
+            for (; whole >= 10; whole /= 10)
+                length++;
+
+            return length;
+        }
+
+        /// <summary>
+        /// Scales the number to a fraction, adds a half of the last digit and removes the other digits.
+        /// </summary>
+        private static int ReadScaled(char[] digits, RegisterNumber number, int binaryExponent)
+        {
+            // The estimate of the exponent can be too small by 1
+            var integerLength = -GetDecimalExponent(-binaryExponent);
+            number = number.MultiplyByPowerOf10(-integerLength);
+            if (number.Exponent > -64)
+            {
+                number = number.MultiplyByPowerOf10(-1);
+                integerLength++;
+            }
+
+            // The scaled number is more than 0.049, so it starts with a maximum of one zero
+            var fraction = number.Bits >> (-64 - number.Exponent);
+            var sum = fraction + HalfDigits[fraction < TenthOfFraction ? MaxDigits + 1 : MaxDigits];
+            if (sum < fraction)
+            {
+                // The number is a little less than 1. Excel does not round it up to 1 if it scaled the number.
+                if (integerLength == 0)
+                {
+                    digits[0] = '1';
+                    AppendZeros(digits, 1);
+                    return 1;
+                }
+
+                sum = ulong.MaxValue;
+            }
+
+            ulong first;
+            do
+            {
+                first = RegisterNumber.BigMultiply(sum, 10, out sum);
+                integerLength--;
+            }
+            while (first == 0);
+
+            digits[0] = (char)('0' + first);
+            AppendFraction(digits, 1, sum);
+            return integerLength + 1;
+        }
+
+        private static void AppendFraction(char[] digits, int index, ulong fraction)
+        {
+            for (; index < digits.Length; index++)
+                digits[index] = (char)('0' + RegisterNumber.BigMultiply(fraction, 10, out fraction));
+        }
+
+        private static void AppendZeros(char[] digits, int index)
+        {
+            for (; index < digits.Length; index++)
+                digits[index] = '0';
+        }
+
+        /// <summary>
+        /// Returns the estimate of Excel for the decimal exponent. It rounds down.
+        /// </summary>
+        private static int GetDecimalExponent(int binaryExponent)
+        {
+            // The factor is the logarithm of 10 with the base 2
+            const int factor = 33219;
+            var product = binaryExponent * 10000;
+            var quotient = product / factor;
+            return product % factor < 0 ? quotient - 1 : quotient;
         }
 
         /// <summary>

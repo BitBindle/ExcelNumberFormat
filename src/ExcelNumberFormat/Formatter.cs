@@ -8,7 +8,6 @@ namespace ExcelNumberFormat
     static internal class Formatter
     {
         private const int Japanese = 0x11;
-        private const int MaxDigits = 15;
         private const int ThaiYearOffset = 543;
         private const long SecondsPerDay = 86400;
 
@@ -270,63 +269,23 @@ namespace ExcelNumberFormat
             var sign = value < 0 ? numberFormat.NegativeSign : string.Empty;
             var absolute = Math.Abs(value);
 
-            // G15 gives the 15 significant digits that Excel keeps. If they fit in 11 characters, the decimal form shows them all.
-            var text = absolute.ToString("G15", CultureInfo.InvariantCulture);
-            var exponentIndex = text.IndexOf('E');
-            if (text.Length <= 11 && exponentIndex < 0)
-            {
-                if (numberFormat.NumberDecimalSeparator != ".")
-                    text = text.Replace(".", numberFormat.NumberDecimalSeparator);
-                return sign + text;
-            }
-
-            // The significant digits and the exponent of "d.dddE+dd", "ddd.ddd" or "0.000ddd".
             // The digits use the first 15 characters, and the rounded digits of the decimal form the next 15 characters.
-            var digits = new char[2 * MaxDigits];
-            var digitCount = 0;
-            int exponent;
-            if (exponentIndex >= 0)
-            {
-                for (var i = 0; i < exponentIndex; i++)
-                {
-                    if (text[i] != '.')
-                        digits[digitCount++] = text[i];
-                }
-
-                exponent = 0;
-                for (var i = exponentIndex + 2; i < text.Length; i++)
-                    exponent = exponent * 10 + (text[i] - '0');
-                if (text[exponentIndex + 1] == '-')
-                    exponent = -exponent;
-            }
-            else
-            {
-                var point = text.IndexOf('.');
-                exponent = (point < 0 ? text.Length : point) - 1;
-                foreach (var c in text)
-                {
-                    if (c == '.')
-                        continue;
-
-                    if (digitCount == 0 && c == '0')
-                        exponent--;
-                    else
-                        digits[digitCount++] = c;
-                }
-            }
+            var digits = new char[2 * SignificantDigits.MaxDigits];
+            SignificantDigits.Get(absolute, out var exponent).CopyTo(0, digits, 0, SignificantDigits.MaxDigits);
+            exponent--;
 
             // The decimal form uses the characters that the integer digits and the decimal point do not use, or 9 decimals after "0."
-            var roundedIndex = MaxDigits;
+            var roundedIndex = SignificantDigits.MaxDigits;
             var roundedExponent = exponent;
             var decimals = exponent >= 0 ? Math.Max(0, 9 - exponent) : 9;
-            var roundedCount = RoundSignificantDigits(digits, digitCount, exponent + 1 + decimals, roundedIndex, ref roundedExponent);
+            var roundedCount = RoundSignificantDigits(digits, exponent + 1 + decimals, roundedIndex, ref roundedExponent);
 
             // From 1E-4 up, the decimal form shows 6 or more significant digits. Then only 12 or more integer digits need the scientific form.
             var scientific = roundedExponent >= 11;
             if (scientific || exponent < -4)
             {
                 var scientificExponent = exponent;
-                var scientificCount = RoundSignificantDigits(digits, digitCount, 6, 0, ref scientificExponent);
+                var scientificCount = RoundSignificantDigits(digits, 6, 0, ref scientificExponent);
                 if (scientific || roundedCount < scientificCount || roundedExponent != scientificExponent)
                 {
                     scientific = true;
@@ -338,7 +297,7 @@ namespace ExcelNumberFormat
 
             var decimalSeparator = numberFormat.NumberDecimalSeparator;
             var exponentSign = roundedExponent < 0 ? numberFormat.NegativeSign : numberFormat.PositiveSign;
-            var result = new char[sign.Length + decimalSeparator.Length + exponentSign.Length + 2 * MaxDigits];
+            var result = new char[sign.Length + decimalSeparator.Length + exponentSign.Length + 2 * SignificantDigits.MaxDigits];
             var length = Append(result, 0, sign);
             if (scientific)
             {
@@ -395,19 +354,19 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Rounds the first digitCount digits of the array to count significant digits, half away from zero, and removes the trailing zeros.
+        /// Rounds the first 15 digits of the array to count significant digits, half away from zero, and removes the trailing zeros.
         /// Writes the result to the array from resultIndex, and returns the number of digits, or 0 if the value rounds to zero.
         /// A carry to the next power of ten increments the exponent.
         /// </summary>
-        static int RoundSignificantDigits(char[] digits, int digitCount, int count, int resultIndex, ref int exponent)
+        static int RoundSignificantDigits(char[] digits, int count, int resultIndex, ref int exponent)
         {
             if (count < 0)
                 return 0;
 
-            if (count > digitCount)
-                count = digitCount;
+            if (count > SignificantDigits.MaxDigits)
+                count = SignificantDigits.MaxDigits;
 
-            var roundUp = count < digitCount && digits[count] >= '5';
+            var roundUp = count < SignificantDigits.MaxDigits && digits[count] >= '5';
             Array.Copy(digits, 0, digits, resultIndex, count);
             if (roundUp)
             {
