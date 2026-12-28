@@ -137,7 +137,7 @@ namespace ExcelNumberFormat.Tests
         [TestCase("[<0]", "-5")]
         [TestCase("[<5]", "-5")]
         [TestCase("[>5]0;[<3]0", "-5")]
-        [TestCase("[Red][<0]", "-5")] // Only the result without the color is recorded
+        [TestCase("[Red][<0]", "-5")]
         [TestCase("[>5]0;[<0]", "-5")] // Only the result for one section is recorded
         public void TestSignWithACondition(string format, string expected)
         {
@@ -150,7 +150,15 @@ namespace ExcelNumberFormat.Tests
         public void TestNumberThatDoesNotMeetTheOnlyCondition(string format)
         {
             // The first result is from a later workbook of the same Excel version
-            Assert.IsFalse(new NumberFormat(format).TryFormat(5, Region, false, null, out _));
+            var numberFormat = new NumberFormat(format);
+            Assert.IsTrue(numberFormat.IsValid);
+            Assert.IsFalse(numberFormat.TryFormat(5, Region, false, null, out _));
+        }
+
+        [Test]
+        public void TestNumberThatDoesNotMeetTheConditionOfAText()
+        {
+            Test(5, "[<0]\"neg\"", "5");
         }
 
         [TestCase("# 1/2", " 1/2")]

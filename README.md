@@ -132,6 +132,7 @@ In case of errors, `Format()` returns the value from `CompatibleConvert.ToString
 ## TODO/notes
 
 - A number that does not meet the only condition of a format shows as General: `[>5]0` shows 3 as `3`.
+- A section with only a condition shows no such number: `TryFormat` returns `false` for 5 with `[<0]`, and `Format` returns the text of the number.
 - 'General' ignores the column width. Numbers show at most 11 characters.
 - No errors: Invalid format strings and incompatible input values are formatted with `.ToString()`.
 - Variable width space is returned as regular space.
