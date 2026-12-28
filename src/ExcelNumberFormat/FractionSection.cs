@@ -9,6 +9,11 @@ namespace ExcelNumberFormat
         public List<string> IntegerPart { get; set; }
 
         /// <summary>
+        /// The integer part shows thousand separators.
+        /// </summary>
+        public bool ThousandSeparator { get; set; }
+
+        /// <summary>
         /// Gets or sets the literals between the last placeholder of the integer part and the numerator.
         /// </summary>
         public List<string> IntegerSuffix { get; set; }
@@ -29,26 +34,15 @@ namespace ExcelNumberFormat
 
         static public bool TryParse(List<string> tokens, out FractionSection format)
         {
-            List<string> numeratorParts = null;
-            List<string> denominatorParts = null;
-
-            for (var i = 0; i < tokens.Count; i++)
-            {
-                var part = tokens[i];
-                if (part == "/")
-                {
-                    numeratorParts = tokens.GetRange(0, i);
-                    i++;
-                    denominatorParts = tokens.GetRange(i, tokens.Count - i);
-                    break;
-                }
-            }
-
-            if (numeratorParts == null)
+            var slash = tokens.IndexOf("/");
+            if (slash < 0 || !IsValid(tokens, slash))
             {
                 format = null;
                 return false;
             }
+
+            var numeratorParts = tokens.GetRange(0, slash);
+            var denominatorParts = tokens.GetRange(slash + 1, tokens.Count - slash - 1);
 
             GetNumerator(numeratorParts, out var integerPart, out var integerSuffix, out var numeratorPart);
 
@@ -61,6 +55,7 @@ namespace ExcelNumberFormat
             format = new FractionSection()
             {
                 IntegerPart = integerPart,
+                ThousandSeparator = DecimalSection.HasThousandSeparator(integerPart),
                 IntegerSuffix = integerSuffix,
                 Numerator = numeratorPart,
                 DenominatorPrefix = denominatorPrefix,
@@ -70,6 +65,43 @@ namespace ExcelNumberFormat
                 FractionSuffix = fractionSuffix,
                 PercentMultiplier = DecimalSection.GetPercentMultiplier(tokens)
             };
+
+            return true;
+        }
+
+        /// <summary>
+        /// Excel does not accept a second fraction, an exponent, or a decimal separator in the digits of the fraction.
+        /// A decimal separator is text if a text is between it and the digits.
+        /// </summary>
+        static bool IsValid(List<string> tokens, int slash)
+        {
+            if (tokens.LastIndexOf("/") != slash || tokens.Exists(Token.IsExponent))
+                return false;
+
+            var isAfterPoint = false;
+            for (var i = 0; i < slash; i++)
+            {
+                if (tokens[i] == ".")
+                    isAfterPoint = true;
+                else if (Token.IsPlaceholder(tokens[i]) && isAfterPoint)
+                    return false;
+                else if (!Token.IsDigit19(tokens[i]))
+                    isAfterPoint = false;
+            }
+
+            // The decimal separator can also not be directly after the denominator
+            var hasDigit = false;
+            for (var i = slash + 1; i < tokens.Count; i++)
+            {
+                if (tokens[i] == ".")
+                    return false;
+
+                var isDigit = Token.IsPlaceholder(tokens[i]) || Token.IsDigit19(tokens[i]);
+                if (hasDigit && !isDigit)
+                    break;
+
+                hasDigit |= isDigit;
+            }
 
             return true;
         }

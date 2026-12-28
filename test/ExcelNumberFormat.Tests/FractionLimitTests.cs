@@ -1,0 +1,97 @@
+using System.Globalization;
+using NUnit.Framework;
+
+// Excel 16 for Windows gave the results of =TEXT(value, format) for the texts without another source.
+// "Cell text" is a row of the file excel-formats.tsv of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
+// It has the texts that Excel shows in the cells of a workbook.
+
+namespace ExcelNumberFormat.Tests
+{
+    [TestFixture]
+    public class FractionLimitTests
+    {
+        static string Format(double value, string formatString)
+        {
+            var format = new NumberFormat(formatString);
+            Assert.IsTrue(format.IsValid, formatString);
+            return format.Format(value, CultureInfo.InvariantCulture);
+        }
+
+        [TestCase(0.0625, "?/8", "1/8")]
+        [TestCase(-0.0625, "?/8", "-1/8")]
+        [TestCase(0.1875, "?/8", "2/8")]
+        [TestCase(0.03125, "??/16", " 1/16")]
+        [TestCase(100.25, "# ?/2", "100 1/2")]
+        [TestCase(1.5, "# ?/1", "2    ")]
+        [TestCase(2.5, "# ?/1", "3    ")]
+        [TestCase(0.0625, "# ?/1000", " 63/1000")] // cell text
+        public void TestConstantDenominatorRoundsHalfAwayFromZero(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        [Test]
+        public void TestNumberJustBelowTheHalf()
+        {
+            // The two doubles are 0.5 less 2 and 3 units of 2^-54. The results are from the function fixed_numerator of the DnaCalc repository.
+            Assert.AreEqual("1/1", Format(0.49999999999999989, "?/1"));
+            Assert.AreEqual("0/1", Format(0.49999999999999983, "?/1"));
+        }
+
+        [TestCase(32767, "?/1", "32767/1")]
+        [TestCase(32768, "?/1", "32768")] // Excel gives #VALUE!. The rule is from the DnaCalc repository.
+        [TestCase(2147483646, "?/?", "2147483646/1")]
+        [TestCase(2147483647, "?/?", "2147483647")] // Excel gives #VALUE!. The rule is from the DnaCalc repository.
+        [TestCase(1E+10, "?/8", "10000000000")] // cell text ####
+        public void TestLargestNumeratorWithoutIntegerPart(double value, string format, string expected)
+        {
+            // The library shows a value as text if Excel gives an error for it
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        [TestCase(-0.004, "# 0/0", "-0/1")]
+        [TestCase(-0.004, "#/#", "0/1")] // cell text
+        public void TestSignOfAFractionThatRoundsToZero(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        [TestCase(0.5, "# 0?/?", "01/2")]
+        [TestCase(0.5, "# ?0/?", "  1/2")] // the rule of the first digit of the numerator
+        [TestCase(0.375, "# #?/?#", "3/8")] // cell text
+        [TestCase(-0.3333, "# #?/?#", "-1/3")] // cell text
+        public void TestWidthOfAHiddenIntegerPart(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        [TestCase(32767.5, "#,##0 ?/?", "32,767 1/2")]
+        [TestCase(32767.5, "#,##0 ?/2", "32,767 1/2")]
+        [TestCase(32767.5, "0 ?/?", "32767 1/2")]
+        public void TestThousandSeparatorOfTheIntegerPart(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        // Excel gives #VALUE! for the first two formats, and #### for the others (cell texts)
+        [TestCase("# ?/? ?/?")]
+        [TestCase("# ?/?E+0")]
+        [TestCase("0.0 ?/?")]
+        [TestCase("#,##0.00 ?/?")]
+        [TestCase("# ?/8.5")]
+        public void TestInvalidFractions(string format)
+        {
+            Assert.IsFalse(new NumberFormat(format).IsValid);
+        }
+
+        [Test]
+        public void TestPointAfterATextIsTextInAFraction()
+        {
+            // The rule is from the function fraction_layout of the DnaCalc repository
+            Assert.IsTrue(new NumberFormat("0.\\a0/0").IsValid);
+            Assert.IsTrue(new NumberFormat("0/0\\a.").IsValid);
+            Assert.IsFalse(new NumberFormat("0/0.").IsValid);
+            Assert.IsFalse(new NumberFormat("0/\\a.0").IsValid);
+        }
+    }
+}

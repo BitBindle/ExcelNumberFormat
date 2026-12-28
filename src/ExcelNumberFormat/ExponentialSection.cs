@@ -27,6 +27,15 @@ namespace ExcelNumberFormat
 
             string exponentialToken;
 
+            // The commas after the exponent symbol have no function
+            var exponentIndex = tokens.FindIndex(Token.IsExponent);
+            if (exponentIndex < 0)
+                return false;
+
+            var power = tokens.GetRange(exponentIndex, tokens.Count - exponentIndex);
+            tokens = new List<string>(DecimalSection.ResolveCommas(tokens.GetRange(0, exponentIndex), out var thousandSeparator, out _));
+            tokens.AddRange(power);
+
             int partCount = Parser.ParseNumberTokens(tokens, 0, out var beforeDecimal, out var decimalSeparator, out var afterDecimal);
 
             if (partCount == 0)
@@ -56,7 +65,7 @@ namespace ExcelNumberFormat
                 ExponentialToken = exponentialToken,
                 PowerPrefix = tokens.GetRange(position, powerPosition - position),
                 Power = tokens.GetRange(powerPosition, tokens.Count - powerPosition),
-                ThousandSeparator = DecimalSection.HasThousandSeparator(beforeDecimal)
+                ThousandSeparator = thousandSeparator
             };
 
             return true;

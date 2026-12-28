@@ -51,5 +51,41 @@ namespace ExcelNumberFormat.Tests
             Test(-5, "[>100]0;[>-50]0;0", "-5");
             Test(-5, "[>100]0;[>50]0;[<0]0", "-5");
         }
+
+        // Excel 16 for Windows gives these results of =TEXT(value, format)
+        [TestMethod]
+        public void TestSectionAfterACondition()
+        {
+            Test(-1.5, "[>=100]0;0.00", "-1.50");
+            Test(-1234.5, "[>=100]# ?/?;0.00", "-1234.50");
+            Test(-0.4, "[>5]0;[>3]0;0", "0");
+        }
+
+        // The rule is from the file code.rs of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
+        // The second section hides the sign only if the first condition matches all positive numbers.
+        [TestMethod]
+        public void TestSectionAfterAConditionThatMatchesAllPositiveNumbers()
+        {
+            Test(-5, "[>0]0;0", "5");
+            Test(-5, "[>=0]0;0", "5");
+            Test(-5, "[>-1]0;0", "5");
+            Test(-5, "[=0]0;0", "-5");
+
+            // A last section with @ is only for text
+            Test(-5, "[>=100]0;0;@", "-5");
+
+            // With three sections, the second section is for negative numbers
+            Test(-5, "[>=100]0;0;0", "5");
+        }
+
+        [TestMethod]
+        public void TestNumberThatShowsOnlyZerosHasNoSign()
+        {
+            // Excel 16 shows -0.004 with these formats as 0 and 0.00. The source is the file excel-formats.tsv of the DnaCalc repository.
+            Test(-0.004, "0", "0");
+            Test(-0.004, "0.00", "0.00");
+            Test(-0.004, "#,##0", "0");
+            Test(-0.006, "0.00", "-0.01");
+        }
     }
 }

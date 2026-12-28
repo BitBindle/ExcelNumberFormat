@@ -69,5 +69,32 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("1.2", Format(1234.5, "0.0,"));
             Assert.AreEqual("1234.50", Format(1234.5, "0.,00"));
         }
+
+        // Excel 16 for Windows gives these results of =TEXT(1234567, format). The computer has the thousand separator ’.
+        [TestCase("0\\x,0", "123456x,7")]
+        [TestCase("0\\x,", "1234567x,")]
+        public void TestCommaAfterATextIsText(string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(1234567, format));
+        }
+
+        // The rules are from the function resolve_commas of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
+        [TestCase(5, "\\x,,0", "x,5")] // commas after a text are one comma
+        [TestCase(1234567, "0,\\x0", "123456x7")] // a text between the comma and the next digit
+        [TestCase(1234567, "0,\\x.0", "1234567x.0")]
+        [TestCase(1234567, "0,\\x", "1235x")] // no digit after the text
+        [TestCase(1234567, "0,%", "123457%")]
+        [TestCase(1234567, "1,\\a0", "1a1234567")] // the digit 1 of the format counts as a digit
+        public void TestCommaBeforeAText(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        [Test]
+        public void TestCommasOfAnExponentialFormat()
+        {
+            // The text is not verified with Excel. The commas before E+ have the rules of a number, but they do not divide.
+            Assert.AreEqual("1,234.6E+04", Format(12345678, "#,##0.0,E+00"));
+        }
     }
 }

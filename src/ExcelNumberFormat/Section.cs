@@ -25,6 +25,16 @@ namespace ExcelNumberFormat
 
         public List<string> GeneralTextDateDurationParts { get; set; }
 
+        /// <summary>
+        /// For each token of a date or duration section: true if the token is a minute.
+        /// </summary>
+        public bool[] Minutes { get; set; }
+
+        /// <summary>
+        /// The section shows a negative number without its sign.
+        /// </summary>
+        public bool HidesSign { get; set; }
+
         public WindowsLanguageCodeIdentifier Lcid { get; set; }
 
         /// <summary>

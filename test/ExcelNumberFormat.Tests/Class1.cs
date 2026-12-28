@@ -678,8 +678,6 @@ namespace ExcelNumberFormat.Tests
             TestValid("HH:MM:SS\\ AM/PM");
             TestValid("HHM");
             TestValid("HHMM");
-            TestValid("HH[MM]");
-            TestValid("HH[M]");
             TestValid("M/D/YYYY");
             TestValid("M/D/YYYY\\ H:MM");
             TestValid("MM/DD/YY");

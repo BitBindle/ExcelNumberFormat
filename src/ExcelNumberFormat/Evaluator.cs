@@ -70,6 +70,32 @@ namespace ExcelNumberFormat
             return null;
         }
 
+        /// <summary>
+        /// The number of sections for numbers. A last section with "@" is only for text: Excel shows -1.5 with "0;@" as -2.
+        /// </summary>
+        private static int GetNumericSectionCount(List<Section> sections)
+        {
+            var count = sections.Count;
+            return count > 0 && IsTextSectionWithPlaceholder(sections[count - 1]) ? count - 1 : count;
+        }
+
+        /// <summary>
+        /// Finds the sections that show a negative number without its sign.
+        /// A first or second section with a condition hides the sign only if no positive number meets the condition.
+        /// The second of two sections without a condition hides the sign if the first condition matches the positive numbers.
+        /// </summary>
+        public static void SetHidesSign(List<Section> sections)
+        {
+            for (var i = 0; i < sections.Count && i < 2; i++)
+            {
+                var section = sections[i];
+                if (section.Condition != null)
+                    section.HidesSign = !section.Condition.CanMatchPositive();
+                else if (i == 1)
+                    section.HidesSign = sections[0].Condition == null || GetNumericSectionCount(sections) != 2 || sections[0].Condition.HidesSignOfNextSection();
+            }
+        }
+
         private static Section GetNumericSection(List<Section> sections, double value)
         {
             // First section applies if 
@@ -78,20 +104,15 @@ namespace ExcelNumberFormat
             // - There are 2 sections, and the value is 0 or positive, or
             // - There are >2 sections, and the value is positive
             // The number of sections does not include a last section with "@".
-            var count = sections.Count;
-            if (count < 1)
+            if (sections.Count < 1)
             {
                 return null;
             }
 
-            // A last section with "@" is only for text: Excel shows -1.5 with "0;@" as -2.
             // A number without another section shows as General: Excel shows 1 with "\"Name: \"@" as 1.
-            if (IsTextSectionWithPlaceholder(sections[count - 1]))
-            {
-                count--;
-                if (count == 0)
-                    return GeneralSection;
-            }
+            var count = GetNumericSectionCount(sections);
+            if (count == 0)
+                return GeneralSection;
 
             var section0 = sections[0];
 

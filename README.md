@@ -89,7 +89,11 @@ A locale code can also select these calendars and digits. The names, the dates a
 - Formats values with relevant constants from CultureInfo.
 - A locale code such as `[$-407]` selects the language of the month names, day names and AM/PM designators. A language tag, such as `[$-de-DE]`, has the same effect. Excel also writes a tag, such as `[$-en-US,1]`, in the formatCode16 attribute. numfmt also reads POSIX names, such as `[$-de_DE.utf8]` or `[$-de@euro]`, and the library reads them as tags. A code such as `[$-de]` is a locale id and a tag; the tag gives the culture if the id does not. Only the locale id 0x411 without a calendar value, such as `[$-411]`, and the calendar value 3 select the Japanese era. `[$-x-sysdate]` and `[$-x-systime]` stay unknown codes. The separators always come from the CultureInfo. If the language of the locale code is not known, or for a locale id on netstandard1.0, the names also come from the CultureInfo. On netstandard1.0, an unknown tag can give the names of the invariant culture.
 - Supports DateTime, TimeSpan and numeric values for date and duration formats.
-- Supports both 1900- and 1904-based numeric datetimes (Excel on Mac uses 1904-based dates). A negative number in a date format shows a minus sign and the date of the positive number in the 1904 system. In the 1900 system, it has no date and shows as text.
+- Supports both 1900- and 1904-based numeric datetimes (Excel on Mac uses 1904-based dates). A negative number in a date format shows a minus sign and the date of the positive number in the 1904 system. In the 1900 system, it has no date and shows as text. In the 1900 system, an elapsed time shows a negative number only if each code has the largest unit. For example, `[h]` shows -1.75 as `-42`, and `[h]:mm` shows it as text. A negative TimeSpan always shows a minus sign.
+- In an elapsed time, the codes of the largest unit show the elapsed time, also without brackets: `[ss]:mm` shows 60 as `00:720`, as in Excel. A second code in brackets is not valid.
+- Dates and times round to whole seconds, or to the longest fraction such as `.000`. A date without a time also rounds: 0.999995 days after 2025-12-31 is 2026-01-01.
+- The code `b` shows the Thai year: `bbbb` shows 2566 for 2023. With a locale code, it shows the year of the calendar. `上午/下午` is AM/PM with these characters.
+- A fraction without an integer part has a limit, as in Excel: 32767 for the numerator of a constant denominator, and 2147483646 for the number with other denominators. A larger number shows as text.
 - Targets net20 and netstandard1.0 for max compatibility.
 
 ## Formatting .NET types
@@ -119,3 +123,4 @@ In case of errors, `Format()` returns the value from `CompatibleConvert.ToString
 - Repeat-to-fill characters are printed once, not repeated.
 - No alignment hinting.
 - No date conditions.
+- An unquoted letter that is not a code is not valid, for example `0 x`. Excel shows it as text.

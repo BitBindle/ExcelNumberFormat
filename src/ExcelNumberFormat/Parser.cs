@@ -31,6 +31,9 @@ namespace ExcelNumberFormat
                 }
             }
 
+            if (!syntaxError)
+                Evaluator.SetHidesSign(sections);
+
             return sections;
         }
 
@@ -69,6 +72,8 @@ namespace ExcelNumberFormat
             bool hasGeneralPart = false;
             bool hasTextPart = false;
             bool hasPlaceholders = false;
+            bool isCalendarFirst = false;
+            bool[] minutes = null;
             Condition condition = null;
             NumberFormatColor color = null;
             WindowsLanguageCodeIdentifier localeIdentifier = null;
@@ -91,6 +96,7 @@ namespace ExcelNumberFormat
                 {
                     // Does not add to tokens. B1 is the Gregorian calendar and B2 the Hijri calendar.
                     calendar = token;
+                    isCalendarFirst = tokens.Count == 0;
                 }
                 else if (Token.IsDatePart(token))
                 {
@@ -137,8 +143,8 @@ namespace ExcelNumberFormat
             if (invalidCondition)
                 syntaxError = true;
 
-            // A calendar code has an effect only on a date, so a section without a date stays not valid
-            if (calendar != null && !hasDateParts)
+            // A calendar code has an effect only on a date. Without a date, Excel accepts it only at the start of a text: "b1@" shows 5 as 5.
+            if (calendar != null && !hasDateParts && !(isCalendarFirst && hasTextPart))
                 syntaxError = true;
 
             if (syntaxError)
@@ -178,6 +184,12 @@ namespace ExcelNumberFormat
                 }
 
                 ParseMilliseconds(tokens, out generalTextDateDuration);
+
+                if (HasDigitInDate(generalTextDateDuration) || !ClockCodes.TryFindMinutes(generalTextDateDuration, out minutes))
+                {
+                    syntaxError = true;
+                    return null;
+                }
             }
             else if (hasGeneralPart)
             {
@@ -192,6 +204,11 @@ namespace ExcelNumberFormat
             else if (FractionSection.TryParse(tokens, out fraction))
             {
                 type = SectionType.Fraction;
+            }
+            else if (tokens.Contains("/"))
+            {
+                syntaxError = true;
+                return null;
             }
             else if (ExponentialSection.TryParse(tokens, out exponential))
             {
@@ -219,6 +236,7 @@ namespace ExcelNumberFormat
                 Exponential = exponential,
                 Number = number,
                 GeneralTextDateDurationParts = generalTextDateDuration,
+                Minutes = minutes,
                 Lcid = localeIdentifier,
                 Calendar = GetCalendar(localeIdentifier, calendar),
                 Digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) : null
@@ -304,6 +322,15 @@ namespace ExcelNumberFormat
             }
         }
 
+        /// <summary>
+        /// Excel does not accept a digit in a date, such as "0 g" or "yyyy1". A digit in quotes and the zeros of .00 are valid.
+        /// </summary>
+        private static bool HasDigitInDate(List<string> tokens)
+        {
+            return tokens.Exists(token => Token.IsPlaceholder(token) || Token.IsDigit19(token)) &&
+                tokens.Exists(token => Token.IsDatePart(token) && !Token.IsAmPm(token));
+        }
+
         private static string ReadToken(Tokenizer reader, out bool syntaxError)
         {
             var offset = reader.Position;
@@ -324,6 +351,7 @@ namespace ExcelNumberFormat
                 // Date
                 reader.ReadString("am/pm", true) ||
                 reader.ReadString("a/p", true) ||
+                reader.ReadString(Token.ChineseAmPm) ||
                 reader.ReadOneOrMore('y') ||
                 reader.ReadOneOrMore('Y') ||
                 reader.ReadOneOrMore('m') ||
@@ -336,7 +364,8 @@ namespace ExcelNumberFormat
                 reader.ReadOneOrMore('S') ||
                 reader.ReadOneOrMore('g') ||
                 reader.ReadOneOrMore('G') ||
-                reader.ReadOneOrMore('e'))
+                reader.ReadOneOrMore('e') ||
+                reader.ReadOneOrMore('b'))
             {
                 syntaxError = false;
                 var length = reader.Position - offset;
