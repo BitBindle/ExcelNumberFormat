@@ -104,8 +104,8 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(expected, Format(46371.875, format));
         }
 
-        // The fraction belongs to the second before it, so the month stays the month. No Excel result is known for these formats.
-        // The DnaCalc repository has another rule: its fraction makes the next m or mm a minute.
+        // The fraction belongs to the second before it, so the month stays the month.
+        // Excel 16 for Windows shows it with "hh:mm:ss.000 dd/mm/yyyy" and "hh:mm:ss.000 m". The other formats follow the rule.
         [TestCase("hh:mm:ss.000 dd/mm/yyyy", "21:00:00.000 15/12/2026")]
         [TestCase("hh:mm:ss.000 mm/dd/yyyy", "21:00:00.000 12/15/2026")]
         [TestCase("mm:ss.0 d/m", "00:00.0 15/12")]
@@ -129,24 +129,29 @@ namespace ExcelNumberFormat.Tests
         [TestCase("yyyy1")] // DnaCalc
         [TestCase("# d")] // DnaCalc
         [TestCase("[h] 0")] // DnaCalc
-        [TestCase("AM/PM 0")] // No Excel result is known for this format and the next formats
-        [TestCase("0 AM/PM 0")]
+        [TestCase("AM/PM 0")] // Excel 16 for Windows
+        [TestCase("0 A/P")] // Excel 16 for Windows, in a region where A/P is a text
+        [TestCase("0 AM/PM 0")] // No Excel result is known for this format and the next formats
         [TestCase("0 AM/PM.")]
         [TestCase("0 AM/PM,")]
         [TestCase("0 AM/PM%")]
         [TestCase("0 AM/PM5")]
         [TestCase("0 AM/PM h")]
         [TestCase("0 h AM/PM")]
-        [TestCase("0E+0 AM/PM")]
-        [TestCase("# ?/? AM/PM")]
+        [TestCase("0 AM/PM/2")]
+        [TestCase("0 AM/PM E+0")]
+        [TestCase("0 / AM/PM")]
+        [TestCase("0E+0/2 AM/PM")]
+        [TestCase("[$-F400]0 A/P")]
+        [TestCase("[$-F400]0 AM/PM 0")]
+        [TestCase("[$-F800]0 AM/PM%")]
         [TestCase("b10 AM/PM")]
-        [TestCase("0 A/P")]
+        [TestCase("0E+0 A/P AM/PM")]
+        [TestCase("# A/P ?/? AM/PM")]
         [TestCase("0 \u4E0A\u5348/\u4E0B\u5348")]
         [TestCase("[h]0 AM/PM")]
         [TestCase("0 [h] AM/PM")]
         [TestCase("[h].0 AM/PM")]
-        [TestCase("[$-F400]0 AM/PM")]
-        [TestCase("[$-F800]0 AM/PM")]
         [TestCase("A/P 0")] // DnaCalc
         [TestCase(".y")] // DnaCalc
         [TestCase(".0 h")] // DnaCalc

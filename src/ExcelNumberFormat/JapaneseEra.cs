@@ -8,6 +8,11 @@ namespace ExcelNumberFormat
     /// </summary>
     internal class JapaneseEra
     {
+        /// <summary>
+        /// The character for the first year of an era. Only the language tag ja-JP-x-gannen uses it.
+        /// </summary>
+        public const char FirstYear = '元';
+
         // Newest first
         private static readonly JapaneseEra[] Eras =
         {

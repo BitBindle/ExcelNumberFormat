@@ -7,7 +7,7 @@ namespace ExcelNumberFormat
     /// Finds the hours, minutes and seconds in the codes of a date or an elapsed time.
     /// Most rules are from recorded results of Excel 16 for Windows. Two rules are only from the DnaCalc repository:
     /// the first m or mm after [h] is a minute, also after a day, and a minute can be before [h].
-    /// Two more rules in FindMinutesOfDate have no result of Excel.
+    /// One more rule in FindMinutesOfDate has no result of Excel.
     /// </summary>
     internal static class ClockCodes
     {
@@ -64,9 +64,8 @@ namespace ExcelNumberFormat
         /// An hour makes the next m or mm a minute. A second or a fraction of a second makes the m or mm directly before it a minute,
         /// else the next one. Date codes and AM/PM between them have no effect: "h d m" shows the minute.
         /// mmm and longer codes are always the month.
-        /// Two rules have no result of Excel. The first one: a fraction directly after a second belongs to this second, so "hh:mm:ss.000 dd/mm/yyyy" shows the month.
-        /// The DnaCalc repository has another rule there: its fraction makes the next m or mm a minute.
-        /// The second one: a letter that is always the minute is the minute of the hour before it.
+        /// A fraction directly after a second belongs to this second, so "hh:mm:ss.000 dd/mm/yyyy" shows the month.
+        /// One rule has no result of Excel: a letter that is always the minute is the minute of the hour before it.
         /// So "hh:mm dd.MM.yyyy" with <see cref="MonthAndMinuteLetters.LowerCaseIsMinute"/> shows the month. The DnaCalc repository shows the minute there.
         /// </summary>
         private static void FindMinutesOfDate(List<string> tokens, int count, MonthAndMinuteLetters letters, bool[] minutes)

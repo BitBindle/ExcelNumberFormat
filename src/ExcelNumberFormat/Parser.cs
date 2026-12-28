@@ -138,6 +138,7 @@ namespace ExcelNumberFormat
             bool hasTextPart = false;
             bool hasLocaleCode = false;
             bool isLocaleOnly = false;
+            bool isImplicitGeneral = false;
             string digitStyle = null;
             bool[] minutes = null;
             Condition condition = null;
@@ -229,10 +230,9 @@ namespace ExcelNumberFormat
 
             kind = validator.Kind;
             hasDateParts |= kind == SectionType.Date;
-            var hasPlaceholders = tokens.Exists(Token.IsPlaceholder);
 
-            // General can not be with a date, a text or a placeholder
-            if (isInvalid || !validator.IsComplete || (hasGeneralPart && (hasDateParts || hasTextPart || hasPlaceholders)))
+            // General can not be with a date, a text or a number. Excel refuses "General1," and "General.", but it shows 5 with "General%" as 5%.
+            if (isInvalid || !validator.IsComplete || (hasGeneralPart && (hasDateParts || hasTextPart || tokens.Exists(IsNumberCode))))
                 syntaxError = true;
 
             if (syntaxError)
@@ -244,6 +244,7 @@ namespace ExcelNumberFormat
                 if (condition != null || color != null || digitStyle != null)
                 {
                     hasGeneralPart = true;
+                    isImplicitGeneral = true;
                     tokens.Add("General");
                 }
                 else
@@ -260,22 +261,13 @@ namespace ExcelNumberFormat
             List<string> generalTextDateDuration = null;
             List<string> halfOfDay = null;
 
-            if (IsSystemCode(localeIdentifier) && !hasTextPart && !hasDateParts)
+            if (hasDateParts && kind == SectionType.Number)
             {
-                // The long date or the long time of the system replaces the codes and the text of the section
-                type = SectionType.Date;
-                generalTextDateDuration = new List<string>();
-                minutes = new bool[0];
-            }
-            else if (hasDateParts && kind == SectionType.Number)
-            {
-                if (calendar != null || IsSystemCode(localeIdentifier) || !TryParseNumberWithHalfOfDay(tokens, out number, out halfOfDay))
+                if (calendar != null || !TryParseNumberWithHalfOfDay(tokens, out type, out number, out exponential, out fraction, out halfOfDay))
                 {
                     syntaxError = true;
                     return null;
                 }
-
-                type = SectionType.Number;
             }
             else if (hasDateParts)
             {
@@ -303,28 +295,20 @@ namespace ExcelNumberFormat
                 // Commas next to each other are one comma of text. Beside General, each comma is a text (DnaCalc, function general_section).
                 generalTextDateDuration = hasGeneralPart ? GetTextCommas(tokens) : DecimalSection.ResolveCommas(tokens, out _, out _);
             }
-            else if (FractionSection.TryParse(tokens, out fraction))
-            {
-                type = SectionType.Fraction;
-            }
-            else if (tokens.Contains("/"))
-            {
-                syntaxError = true;
-                return null;
-            }
-            else if (ExponentialSection.TryParse(tokens, out exponential))
-            {
-                type = SectionType.Exponential;
-            }
-            else if (DecimalSection.TryParse(tokens, out number))
-            {
-                type = SectionType.Number;
-            }
-            else
+            else if (!TryParseNumber(tokens, out type, out number, out exponential, out fraction))
             {
                 // Unable to parse format string
                 syntaxError = true;
                 return null;
+            }
+
+            if (IsSystemCode(localeIdentifier) && !hasTextPart && kind != SectionType.Date)
+            {
+                // The long date or the long time of the system replaces the codes and the text of the section: "[$-F400]0 AM/PM" shows 0.75 as the long time
+                type = SectionType.Date;
+                halfOfDay = null;
+                generalTextDateDuration = new List<string>();
+                minutes = new bool[0];
             }
 
             var digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) ?? DigitSystem.FindStyle(digitStyle, localeIdentifier) : null;
@@ -340,6 +324,7 @@ namespace ExcelNumberFormat
                 GeneralTextDateDurationParts = generalTextDateDuration,
                 Minutes = minutes,
                 Lcid = localeIdentifier,
+                IsImplicitGeneral = isImplicitGeneral,
                 HasLocaleCode = isLocaleOnly && !IsSystemCode(localeIdentifier),
                 CalendarCode = calendar,
                 Calendar = GetCalendar(localeIdentifier, calendar),
@@ -396,34 +381,59 @@ namespace ExcelNumberFormat
         /// <summary>
         /// The locale code shows the long date or the long time of the system, and not the codes of the section.
         /// </summary>
-        private static bool IsSystemCode(WindowsLanguageCodeIdentifier localeIdentifier)
+        public static bool IsSystemCode(WindowsLanguageCodeIdentifier localeIdentifier)
         {
             return localeIdentifier != null && (localeIdentifier.IsLongSystemDate || localeIdentifier.IsLongSystemTime);
         }
 
         /// <summary>
         /// Excel accepts the code AM/PM after a number: "0 AM/PM" shows 46371.875 as "46372 pm".
-        /// This is the only known Excel result. The library uses the same rule for each decimal number, e.g. "#,##0.00 AM/PM".
+        /// The number can also have decimal places, an exponent or a fraction: "# ?/? AM/PM" shows 0.75 as " 3/4 pm".
         /// No Excel result is known for a digit, a decimal separator, a comma, a percent sign or a second date code after AM/PM.
-        /// The same is true for A/P, the Chinese code, a fraction or an exponent before AM/PM, and the codes of the system.
-        /// The library does not accept them.
+        /// The same is true for the Chinese code. "0 A/P" is not valid in a region where A/P is a text; the other regions are not known.
+        /// The library does not accept these formats.
         /// </summary>
-        private static bool TryParseNumberWithHalfOfDay(List<string> tokens, out DecimalSection number, out List<string> halfOfDay)
+        private static bool TryParseNumberWithHalfOfDay(List<string> tokens, out SectionType type, out DecimalSection number, out ExponentialSection exponential, out FractionSection fraction, out List<string> halfOfDay)
         {
+            type = SectionType.Number;
             number = null;
+            exponential = null;
+            fraction = null;
             halfOfDay = null;
             var index = tokens.FindIndex(token => string.Compare(token, "am/pm", StringComparison.OrdinalIgnoreCase) == 0);
             if (index < 0 ||
                 tokens.FindIndex(0, index, Token.IsPlaceholder) < 0 ||
                 tokens.FindIndex(0, index, Token.IsDatePart) >= 0 ||
-                tokens.FindIndex(index + 1, token => !Token.IsNumberLiteral(token) || Token.IsPlaceholder(token) || Token.IsDigit19(token) || token == "." || token == "," || token == "%") >= 0 ||
-                !DecimalSection.TryParse(tokens.GetRange(0, index), out number))
+                tokens.FindIndex(index + 1, token => !Token.IsNumberLiteral(token) || Token.IsPlaceholder(token) || Token.IsDigit19(token) || token == "." || token == "," || token == "%") >= 0)
             {
                 return false;
             }
 
             halfOfDay = tokens.GetRange(index, tokens.Count - index);
-            return true;
+            return TryParseNumber(tokens.GetRange(0, index), out type, out number, out exponential, out fraction);
+        }
+
+        private static bool TryParseNumber(List<string> tokens, out SectionType type, out DecimalSection number, out ExponentialSection exponential, out FractionSection fraction)
+        {
+            type = SectionType.Number;
+            number = null;
+            exponential = null;
+            if (FractionSection.TryParse(tokens, out fraction))
+            {
+                type = SectionType.Fraction;
+                return true;
+            }
+
+            if (tokens.Contains("/"))
+                return false;
+
+            if (ExponentialSection.TryParse(tokens, out exponential))
+            {
+                type = SectionType.Exponential;
+                return true;
+            }
+
+            return DecimalSection.TryParse(tokens, out number);
         }
 
         /// <summary>

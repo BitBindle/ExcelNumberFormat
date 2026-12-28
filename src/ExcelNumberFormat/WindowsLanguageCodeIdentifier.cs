@@ -50,6 +50,16 @@ namespace ExcelNumberFormat
         /// </summary>
         public int Calendar => GetCalendar((LocaleId >> 16) & 0x7F);
 
+        /// <summary>
+        /// The third byte is not 0, but it is the number of no calendar, as in [$-180411].
+        /// </summary>
+        public bool HasUnknownCalendar => ((LocaleId >> 16) & 0x7F) > LocaleCalendar.UmAlQura;
+
+        /// <summary>
+        /// The language tag asks for the Japanese character of the first year of an era, as [$-ja-JP-x-gannen] does.
+        /// </summary>
+        public bool HasFirstYearCharacter => LocaleName != null && LocaleName.EndsWith("-x-gannen", StringComparison.OrdinalIgnoreCase);
+
         private static int GetCalendar(int id)
         {
             return id <= LocaleCalendar.UmAlQura ? id : 0;

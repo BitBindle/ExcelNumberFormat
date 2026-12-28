@@ -91,10 +91,11 @@ namespace ExcelNumberFormat
         private static void AppendMixedNumber(string integerText, bool isZeroFraction, bool hidesFraction, bool keepsFractionWidth, Section section, CultureInfo culture, StringBuilder fraction, StringBuilder result)
         {
             var format = section.Fraction;
+            var firstOfNumerator = format.Numerator.Find(IsPlaceholderOrDigit);
             var keepsSeparatorWidth = integerText.Length > 0 ||
                 format.IntegerPart.Contains("0") ||
                 format.IntegerPart.Contains("?") ||
-                format.Numerator.Find(IsPlaceholderOrDigit) == "?";
+                firstOfNumerator == "?";
 
             // The value 0 shows a 0 in the integer part if the fraction is hidden, or if the integer part keeps its width
             var showsZero = isZeroFraction && (hidesFraction || keepsSeparatorWidth);
@@ -115,8 +116,8 @@ namespace ExcelNumberFormat
                 return;
             }
 
-            // A text in the integer part is not a digit: "#-#:#/#" shows 0.75 as "-3/4"
-            if (integerText.Length > 0 || showsZero || format.IntegerPart.Contains("0"))
+            // A text in the integer part is not a digit: "#-#:#/#" shows 0.75 as "-3/4". A digit in the numerator keeps the text: "#-1/2" shows 0.5 as "-1/2".
+            if (integerText.Length > 0 || showsZero || format.IntegerPart.Contains("0") || Token.IsDigit19(firstOfNumerator))
                 result.Append(separator.ToString());
             else if (keepsSeparatorWidth)
                 result.Append(' ', separator.Length);

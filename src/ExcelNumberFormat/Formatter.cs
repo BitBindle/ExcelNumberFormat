@@ -58,8 +58,7 @@ namespace ExcelNumberFormat
             switch (node.Type)
             {
                 case SectionType.Number:
-                    var text = FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture, node.Digits);
-                    return node.HalfOfDay == null ? text : text + Format(value, node.HalfOfDay, culture, isDate1904, localeCultureResolver);
+                    return AddHalfOfDay(FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture, node.Digits));
 
                 case SectionType.Date:
                     if (node.Lcid != null && node.Lcid.IsLongSystemTime)
@@ -84,13 +83,14 @@ namespace ExcelNumberFormat
                     }
 
                 case SectionType.Duration:
-                    if (node.Lcid != null && node.Lcid.IsLongSystemTime)
+                    // [$-F800][m] and [$-F400][h] show the long date and the long time of the system
+                    if (Parser.IsSystemCode(node.Lcid))
                     {
                         // The number of days has the sign rules of a number
                         if (value is TimeSpan elapsed)
                             return Format(elapsed.TotalDays, node, culture, isDate1904, localeCultureResolver);
 
-                        return FormatLongSystemTime(value, culture, isDate1904);
+                        goto case SectionType.Date;
                     }
 
                     return FormatElapsedTime(value, node, culture, isDate1904, localeCultureResolver);
@@ -105,13 +105,18 @@ namespace ExcelNumberFormat
                     return IsNegativeNumber(value) && !node.HidesSign && !node.GeneralTextDateDurationParts.Contains("@") ? "-" + literal : literal;
 
                 case SectionType.Exponential:
-                    return ExponentialFormatter.Format(ToDoubleHidingSign(value, node, culture), node, culture);
+                    return AddHalfOfDay(ExponentialFormatter.Format(ToDoubleHidingSign(value, node, culture), node, culture));
 
                 case SectionType.Fraction:
-                    return FractionFormatter.Format(ToDoubleHidingSign(value, node, culture), node, culture);
+                    return AddHalfOfDay(FractionFormatter.Format(ToDoubleHidingSign(value, node, culture), node, culture));
 
                 default:
                     throw new InvalidOperationException("Unknown number format section");
+            }
+
+            string AddHalfOfDay(string result)
+            {
+                return node.HalfOfDay == null ? result : result + Format(value, node.HalfOfDay, culture, isDate1904, localeCultureResolver);
             }
         }
 
@@ -132,8 +137,8 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Formats a value for [$-F400], the long time of the system. Excel shows the time of day with the long time
-        /// format of the system. The other codes of the section have no effect, as for [$-F800]. Excel was not available
-        /// to check this for codes other than h:mm:ss AM/PM. The culture of the call gives the pattern.
+        /// format of the system. The other codes of the section have no effect, as for [$-F800].
+        /// The culture of the call gives the pattern.
         /// </summary>
         static string FormatLongSystemTime(object value, CultureInfo culture, bool isDate1904)
         {
@@ -573,10 +578,13 @@ namespace ExcelNumberFormat
             var hours = (rounded - wholeDays) * 24;
             var minutes = (hours - Math.Floor(hours)) * 60;
             var seconds = (minutes - Math.Floor(minutes)) * 60;
-            var ticks = (seconds - Math.Floor(seconds)) * scale;
-            fraction = (long)ticks;
-            lastPart = digits == 0 ? seconds : ticks;
-            return (long)wholeDays * SecondsPerDay + (long)hours * 3600 + (long)minutes * 60 + (long)seconds;
+            lastPart = digits == 0 ? seconds : (seconds - Math.Floor(seconds)) * scale;
+
+            // The multiplication includes the whole seconds: Excel shows 12.345 seconds with ss.00 as 12.35.
+            // Without the whole seconds, the double for the fraction is below 35 hundredths.
+            var ticks = (long)(seconds * scale);
+            fraction = ticks % scale;
+            return (long)wholeDays * SecondsPerDay + (long)hours * 3600 + (long)minutes * 60 + ticks / scale;
         }
 
         /// <summary>
@@ -609,7 +617,8 @@ namespace ExcelNumberFormat
             if (!isUsualCalendar)
                 return false;
 
-            if (lcid == null || !lcid.HasLanguage)
+            // Excel with an English region shows [$-180411]e as 2023, so the language of the culture decides there too
+            if (lcid == null || !lcid.HasLanguage || lcid.HasUnknownCalendar)
                 return culture.TwoLetterISOLanguageName == "ja";
 
             const int japan = 0x411;
@@ -673,8 +682,8 @@ namespace ExcelNumberFormat
                     var digits = token.Length;
                     if (digits < 2)
                         digits = 2;
-                    if (digits == 3 || node.Calendar == LocaleCalendar.Taiwan)
-                        digits = 4; // Excel shows yy as 2026 for the calendar 4
+                    if (digits > 2 || node.Calendar == LocaleCalendar.Taiwan)
+                        digits = 4; // Excel shows yy as 2026 for the calendar 4, and yyyyy as yyyy
 
                     result.Append((digits == 2 ? year % 100 : year).ToString("D" + digits));
                 }
@@ -687,8 +696,9 @@ namespace ExcelNumberFormat
                     }
                     else
                     {
+                        // Excel shows mmmmmm as mmmm
                         var digits = token.Length;
-                        if (digits >= 3 && digits <= 5)
+                        if (digits >= 3)
                         {
                             string name;
                             if (hasNameTable)
@@ -722,8 +732,9 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("d", StringComparison.OrdinalIgnoreCase))
                 {
+                    // No Excel result is known for more than four letters. aaaaa shows the long name.
                     var digits = token.Length;
-                    if (digits == 3 || digits == 4)
+                    if (digits >= 3)
                     {
                         // Sun-Sat or Sunday-Saturday
                         if (hasNameTable)
@@ -750,7 +761,8 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
                 {
-                    var digits = token.Length;
+                    // [hhh] hh shows two digits for the second code, so more than two letters show the same here
+                    var digits = Math.Min(token.Length, 2);
                     if (IsTwelveHour(tokens, i))
                         result.Append(((date.Hour + 11) % 12 + 1).ToString("D" + digits));
                     else
@@ -758,7 +770,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
                 {
-                    var digits = token.Length;
+                    var digits = Math.Min(token.Length, 2);
                     result.Append(date.Second.ToString("D" + digits));
                 }
                 else if (token.StartsWith("g", StringComparison.OrdinalIgnoreCase) && japaneseEra != null)
@@ -777,7 +789,9 @@ namespace ExcelNumberFormat
                 {
                     // Other locales print the four digit year. Excel shows the Gregorian year for the calendars 4, 5 and 7,
                     // and the year of the calendar for the calendars with their own dates.
-                    if (japaneseEra != null)
+                    if (japaneseEra != null && lcid != null && lcid.HasFirstYearCharacter && date.Year == japaneseEra.StartYear)
+                        result.Append(JapaneseEra.FirstYear);
+                    else if (japaneseEra != null)
                         result.Append((date.Year - japaneseEra.StartYear + 1).ToString("D" + (Token.IsExponent(token) ? 1 : Math.Min(token.Length, 2))));
                     else
                         result.Append((LocaleCalendar.HasOwnDates(node.Calendar) ? year : date.Year).ToString("D4"));
