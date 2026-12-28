@@ -127,22 +127,98 @@ namespace ExcelNumberFormat.Tests
         [TestCase("0/\\a.0")]
         [TestCase("0/0,.")]
         [TestCase("0.,0/0")]
-        [TestCase("0.%0/0")]
         [TestCase("0.1,0/0")]
         [TestCase("0.*x0/0")]
         [TestCase("0.\\a0\\b0/0")]
+        [TestCase("0.%0%0/0")] // This follows from the Excel result of 0.%0/0
+        [TestCase("#,##0./0")]
+        [TestCase("1,,2./0")]
         public void TestPointInTheDigitsOfAFractionIsInvalid(string format)
         {
             Assert.IsFalse(new NumberFormat(format).IsValid);
         }
 
-        // The function fraction_layout reads a comma after a text or a percent sign as a text
-        [TestCase("0.%,0/0")]
-        [TestCase("0.\\a,0/0")]
-        [TestCase("0.\\a0.0/0")]
-        public void TestTextAfterThePointOfAFraction(string format)
+        [TestCase(1.5, "0.\\,0/0", "11.,0/2")] // The format in Excel was 0.,0/0, and the group separator of Windows was an apostrophe
+        [TestCase(1.5, "0.%0/0", "1500.%0/1")]
+        [TestCase(1.25, "./0", "5./4")] // DnaCalc has the results of Excel for this format and the next formats
+        [TestCase(1.25, "0\\a./0", "1a1./4")]
+        [TestCase(1.25, "1./0", "15./4")]
+        [TestCase(0.5, "./00", "1./20")]
+        [TestCase(1.25, ".1/0", "5.1/4")]
+        [TestCase(0.5, ".\\a0/0", "1.a0/2")]
+        [TestCase(1.25, "0.4/2", "3.4/2")]
+        [TestCase(1.25, "0.\\X4/2", "11.X4/2")]
+        public void TestNumeratorBeforeThePoint(double value, string format, string expected)
         {
-            Assert.IsTrue(new NumberFormat(format).IsValid);
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        // No Excel result is known for a culture with a decimal comma. The separator of a number also comes from the culture.
+        [TestCase(1.5, "0.%0/0", "1500,%0/1")]
+        [TestCase(1.25, "./0", "5,/4")]
+        [TestCase(1.25, "0./0", "5,/4")]
+        [TestCase(0.5, "0/0\\a.", "1/2a,")]
+        public void TestPointOfAFractionComesFromTheCulture(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, new NumberFormat(format).Format(value, new CultureInfo("de-DE")));
+        }
+
+        // The file fb1-TEXT.json of DnaCalc has these results of Excel
+        [TestCase(0, "0.\\X4/2", "0")]
+        [TestCase(0, "0.\\X#/2", "0")]
+        [TestCase(0, "0.\\X?/2", "0      ")]
+        [TestCase(0, "?.\\X4/2", "0      ")]
+        [TestCase(0, "0\\X0.\\X4/2", "0X0")]
+        [TestCase(123456789012345, "4\\X40.4\\X4/2", "4X4123456789012345")]
+        public void TestTextInANumeratorOfZero(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        // Excel gives #VALUE! for 0 with #.\X4/2 (fb1-TEXT.json of DnaCalc). The other formats follow from the function render of DnaCalc.
+        // The library gives the text of the number.
+        [TestCase(0, "#.\\X4/2", "0")]
+        [TestCase(0.001, "#.\\X4/2", "0.001")]
+        [TestCase(0.5, "#.\\a0/0", "0.5")]
+        [TestCase(0.5, "?.\\X4/2", "0.5")]
+        public void TestTextInANumeratorNeedsADigitBeforeThePoint(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        // These results follow from the function render
+        [TestCase(1.5, "#.\\a0/0", "11.a0/2")]
+        [TestCase(0.99, "#.\\a0/0", "10.a0/1")]
+        [TestCase(3, "?0.\\X4/2", " 3")]
+        [TestCase(3, "0?.\\X4/2", "03      ")]
+        public void TestIntegerPartBeforeATextInTheNumerator(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        // These results follow from the function fraction_layout. It reads a comma after a text as a text.
+        [TestCase(1.5, "0.%,0/0", "1500.%,0/1")] // This also needs the Excel result of 0.%0/0
+        [TestCase(1.5, "0.\\a,,0/0", "11.a,0/2")]
+        [TestCase(1.5, "0.\\a,/0", "3.a,/2")]
+        [TestCase(1.5, ".\\a,/0", "3.a,/2")]
+        [TestCase(1.5, "0,./0", "3./2")]
+        [TestCase(1.5, "\\a,0./0", "a,3./2")]
+        [TestCase(1.5, "\\a,./0", "a,3./2")]
+        [TestCase(1.5, "\\a,,0/0", "a,3/2")]
+        [TestCase(1.5, ",# ?\\a,/?", ",1 1a,/2")]
+        [TestCase(2, "0.\\a0?/0", "20.a0 /1")]
+        [TestCase(1.5, "0.\\a,0/0", "11.a,0/2")]
+        [TestCase(1.5, "0.\\a0.0/0", "11.a0.0/2")]
+        [TestCase(1.5, "0.,\\a0,0/0", "11.a00/2")]
+        [TestCase(1.5, "0.\\a#?0/0", "11.a 0/2")]
+        [TestCase(2, "0.\\a#/0", "2")]
+        [TestCase(2, "0.\\a0#/0", "20.a0/1")]
+        [TestCase(1.5, ".\\a?/??", "3.a /2 ")]
+        [TestCase(-1.5, "0.*x\\a0/0", "-11.xa0/2")]
+        [TestCase(1.5, "#,##0,.\\a0/0", "11.a0/2")]
+        public void TestTextAfterThePointOfAFraction(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
         }
     }
 }

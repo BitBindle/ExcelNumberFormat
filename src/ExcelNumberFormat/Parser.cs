@@ -170,8 +170,13 @@ namespace ExcelNumberFormat
             ExponentialSection exponential = null;
             DecimalSection number = null;
             List<string> generalTextDateDuration = null;
+            List<string> halfOfDay = null;
 
-            if (hasDateParts)
+            if (hasDateParts && calendar == null && !IsSystemCode(localeIdentifier) && TryParseNumberWithHalfOfDay(tokens, out number, out halfOfDay))
+            {
+                type = SectionType.Number;
+            }
+            else if (hasDateParts)
             {
                 if (hasDurationParts)
                 {
@@ -224,6 +229,7 @@ namespace ExcelNumberFormat
                 return null;
             }
 
+            var digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) : null;
             return new Section()
             {
                 Type = type,
@@ -237,8 +243,50 @@ namespace ExcelNumberFormat
                 Minutes = minutes,
                 Lcid = localeIdentifier,
                 Calendar = GetCalendar(localeIdentifier, calendar),
-                Digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) : null
+                Digits = digits,
+                HalfOfDay = halfOfDay == null ? null : new Section()
+                {
+                    Type = SectionType.Date,
+                    GeneralTextDateDurationParts = halfOfDay,
+                    Minutes = new bool[halfOfDay.Count],
+                    HidesSign = true,
+                    Lcid = localeIdentifier,
+                    Digits = digits
+                }
             };
+        }
+
+        /// <summary>
+        /// The locale code shows the long date or the long time of the system, and not the codes of the section.
+        /// </summary>
+        private static bool IsSystemCode(WindowsLanguageCodeIdentifier localeIdentifier)
+        {
+            return localeIdentifier != null && (localeIdentifier.IsLongSystemDate || localeIdentifier.IsLongSystemTime);
+        }
+
+        /// <summary>
+        /// Excel accepts the code AM/PM after a number: "0 AM/PM" shows 46371.875 as "46372 pm".
+        /// This is the only known Excel result. The library uses the same rule for each decimal number, e.g. "#,##0.00 AM/PM".
+        /// No Excel result is known for a digit, a decimal separator, a comma, a percent sign or a second date code after AM/PM.
+        /// The same is true for A/P, the Chinese code, a fraction or an exponent before AM/PM, and the codes of the system.
+        /// The library does not accept them.
+        /// </summary>
+        private static bool TryParseNumberWithHalfOfDay(List<string> tokens, out DecimalSection number, out List<string> halfOfDay)
+        {
+            number = null;
+            halfOfDay = null;
+            var index = tokens.FindIndex(token => string.Compare(token, "am/pm", StringComparison.OrdinalIgnoreCase) == 0);
+            if (index < 0 ||
+                tokens.FindIndex(0, index, Token.IsPlaceholder) < 0 ||
+                tokens.FindIndex(0, index, Token.IsDatePart) >= 0 ||
+                tokens.FindIndex(index + 1, token => !Token.IsNumberLiteral(token) || Token.IsPlaceholder(token) || Token.IsDigit19(token) || token == "." || token == "," || token == "%") >= 0 ||
+                !DecimalSection.TryParse(tokens.GetRange(0, index), out number))
+            {
+                return false;
+            }
+
+            halfOfDay = tokens.GetRange(index, tokens.Count - index);
+            return true;
         }
 
         /// <summary>

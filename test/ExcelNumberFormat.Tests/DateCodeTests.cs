@@ -129,7 +129,24 @@ namespace ExcelNumberFormat.Tests
         [TestCase("yyyy1")] // DnaCalc
         [TestCase("# d")] // DnaCalc
         [TestCase("[h] 0")] // DnaCalc
-        [TestCase("0 AM/PM")] // DnaCalc
+        [TestCase("AM/PM 0")] // No Excel result is known for this format and the next formats
+        [TestCase("0 AM/PM 0")]
+        [TestCase("0 AM/PM.")]
+        [TestCase("0 AM/PM,")]
+        [TestCase("0 AM/PM%")]
+        [TestCase("0 AM/PM5")]
+        [TestCase("0 AM/PM h")]
+        [TestCase("0 h AM/PM")]
+        [TestCase("0E+0 AM/PM")]
+        [TestCase("# ?/? AM/PM")]
+        [TestCase("b10 AM/PM")]
+        [TestCase("0 A/P")]
+        [TestCase("0 \u4E0A\u5348/\u4E0B\u5348")]
+        [TestCase("[h]0 AM/PM")]
+        [TestCase("0 [h] AM/PM")]
+        [TestCase("[h].0 AM/PM")]
+        [TestCase("[$-F400]0 AM/PM")]
+        [TestCase("[$-F800]0 AM/PM")]
         [TestCase("A/P 0")] // DnaCalc
         [TestCase(".y")] // DnaCalc
         [TestCase(".0 h")] // DnaCalc

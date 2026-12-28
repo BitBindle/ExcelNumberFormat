@@ -52,14 +52,15 @@ namespace ExcelNumberFormat
             // Excel shows a negative date of the 1904 date system as a minus sign and the date of the positive number
             if (isDate1904 && (node.Type == SectionType.Date || node.Type == SectionType.Duration) && IsNegativeNumber(value))
             {
-                var text = Format(Math.Abs(Convert.ToDouble(value)), node, culture, isDate1904, localeCultureResolver);
-                return node.HidesSign ? text : "-" + text;
+                var positive = Format(Math.Abs(Convert.ToDouble(value)), node, culture, isDate1904, localeCultureResolver);
+                return node.HidesSign ? positive : "-" + positive;
             }
 
             switch (node.Type)
             {
                 case SectionType.Number:
-                    return FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture, node.Digits);
+                    var text = FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture, node.Digits);
+                    return node.HalfOfDay == null ? text : text + Format(value, node.HalfOfDay, culture, isDate1904, localeCultureResolver);
 
                 case SectionType.Date:
                     if (node.Lcid != null && node.Lcid.IsLongSystemTime)
@@ -1140,11 +1141,12 @@ namespace ExcelNumberFormat
                 value = value * format.PercentMultiplier;
 
             var result = new StringBuilder();
-            FormatNumber(value, format.BeforeDecimal, format.DecimalSeparator, format.AfterDecimal, thousandSeparator, culture, digits, result);
+            // Without a placeholder before the decimal separator, Excel shows no 0 there: ".#0" shows 0 as ".0"
+            FormatNumber(value, format.BeforeDecimal, format.DecimalSeparator, format.AfterDecimal, thousandSeparator, true, culture, digits, result);
             return result.ToString();
         }
 
-        static void FormatNumber(double value, List<string> beforeDecimal, bool decimalSeparator, List<string> afterDecimal, bool thousandSeparator, CultureInfo culture, DigitSystem digits, StringBuilder result)
+        static void FormatNumber(double value, List<string> beforeDecimal, bool decimalSeparator, List<string> afterDecimal, bool thousandSeparator, bool hidesZero, CultureInfo culture, DigitSystem digits, StringBuilder result)
         {
             int signitificantDigits = 0;
             if (afterDecimal != null)
@@ -1163,6 +1165,9 @@ namespace ExcelNumberFormat
 
             if (beforeDecimal != null)
             {
+                if (hidesZero && thousandsString == "0" && GetDigitCount(beforeDecimal) == 0)
+                    thousandsString = "";
+
                 FormatThousands(thousandsString, thousandSeparator, false, beforeDecimal, culture, digits, result);
             }
 
@@ -1220,7 +1225,7 @@ namespace ExcelNumberFormat
                 if (Token.IsPlaceholder(token))
                     break;
                 else
-                    FormatLiteral(token, result);
+                    FormatLiteralOrPoint(token, culture, result);
             }
 
             // Print value digits until there are as many digits remaining as there are placeholders
@@ -1255,9 +1260,20 @@ namespace ExcelNumberFormat
                 }
                 else
                 {
-                    FormatLiteral(token, result);
+                    FormatLiteralOrPoint(token, culture, result);
                 }
             }
+        }
+
+        /// <summary>
+        /// A decimal separator in a fraction is a text. It comes from the culture, as in a number.
+        /// </summary>
+        static void FormatLiteralOrPoint(string token, CultureInfo culture, StringBuilder result)
+        {
+            if (token == ".")
+                result.Append(culture.NumberFormat.NumberDecimalSeparator);
+            else
+                FormatLiteral(token, result);
         }
 
         static void FormatThousandSeparator(string valueString, int digit, string separator, StringBuilder result)
@@ -1348,7 +1364,7 @@ namespace ExcelNumberFormat
 
             // Excel shows the value 0 with a 0 for each placeholder before the decimal separator: "####.####" shows 0000.
             var beforeDecimal = value == 0 ? ReplacePlaceholdersWithZero(format.Exponential.BeforeDecimal) : format.Exponential.BeforeDecimal;
-            FormatNumber(mantissa, beforeDecimal, format.Exponential.DecimalSeparator, format.Exponential.AfterDecimal, format.Exponential.ThousandSeparator, culture, format.Digits, result);
+            FormatNumber(mantissa, beforeDecimal, format.Exponential.DecimalSeparator, format.Exponential.AfterDecimal, format.Exponential.ThousandSeparator, false, culture, format.Digits, result);
 
             result.Append(format.Exponential.ExponentialToken[0]);
 
@@ -1444,6 +1460,11 @@ namespace ExcelNumberFormat
                 }
             }
 
+            var integerPart = format.Fraction.IntegerPart;
+            var lastInteger = integerPart == null ? null : integerPart[integerPart.Count - 1];
+            if (format.Fraction.HasTextInNumerator && integral == 0 && (lastInteger == "#" || (lastInteger == "?" && numerator != 0)))
+                throw new FormatException("The integer part shows no digit before the decimal separator");
+
             // Don't hide fraction if at least one zero in the numerator format
             var numeratorZeros = GetZeroCount(format.Fraction.Numerator);
             var hideFraction = (format.Fraction.IntegerPart != null && numerator == 0 && numeratorZeros == 0);
@@ -1454,12 +1475,13 @@ namespace ExcelNumberFormat
             if (sign && (format.Fraction.IntegerPart != null || numerator != 0))
                 result.Append("-");
 
+            var hasSpaceInInteger = format.Fraction.HasTextInNumerator ? lastInteger == "?" : integerPart != null && integerPart.Contains("?");
             var separatorLength = 0;
             if (format.Fraction.IntegerPart != null)
             {
                 // A "?" in the integer part or at the start of the numerator keeps the width of a hidden integer part.
                 // The value 0 then shows a 0 in the integer part also if the fraction shows its own 0.
-                var keepsWidth = format.Fraction.IntegerPart.Contains("?") || format.Fraction.Numerator.Find(Token.IsPlaceholder) == "?";
+                var keepsWidth = hasSpaceInInteger || format.Fraction.Numerator.Find(Token.IsPlaceholder) == "?";
                 var significantZero = hideFraction || (numerator == 0 && keepsWidth);
                 FormatThousands(integral.ToString("F0", CultureInfo.InvariantCulture), format.Fraction.ThousandSeparator, significantZero, format.Fraction.IntegerPart, culture, format.Digits, result);
 
@@ -1495,14 +1517,14 @@ namespace ExcelNumberFormat
                 format.Digits?.Replace(fraction, start);
             }
             else
-                FormatDenominator(denominatorString, format.Fraction.Denominator, format.Digits, fraction);
+                FormatDenominator(denominatorString, format.Fraction.Denominator, format.Fraction.HasPoint, format.Digits, fraction);
 
             if (format.Fraction.DenominatorSuffix != null)
                 FormatThousands("", false, false, format.Fraction.DenominatorSuffix, culture, format.Digits, fraction);
 
             if (!hideFraction)
                 result.Append(fraction.ToString());
-            else if (format.Fraction.IntegerPart.Contains("?") || format.Fraction.Numerator.Contains("?") || format.Fraction.Denominator.Contains("?"))
+            else if (hasSpaceInInteger || format.Fraction.Numerator.Contains("?") || format.Fraction.Denominator.Contains("?"))
                 result.Append(' ', separatorLength + fraction.Length);
 
             if (format.Fraction.FractionSuffix != null)
@@ -1553,13 +1575,15 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Prints left-aligned, left-padded fraction integer denominator.
+        /// Prints the integer denominator of a fraction.
         /// Assumes tokens contain only placeholders, valueString has fewer or equal number of digits as tokens.
+        /// If startsAtLeft is true, the first digit is at the first token, and the remaining tokens are after the digits.
+        /// If not, zeros come before the digits, and a "?" shows its space after the digits.
         /// </summary>
-        public static void FormatDenominator(string valueString, List<string> tokens, DigitSystem digits, StringBuilder result)
+        public static void FormatDenominator(string valueString, List<string> tokens, bool startsAtLeft, DigitSystem digits, StringBuilder result)
         {
-            var formatDigits = GetDigitCount(tokens);
-            valueString = valueString.PadLeft(formatDigits, '0');
+            if (!startsAtLeft)
+                valueString = valueString.PadLeft(GetDigitCount(tokens), '0');
 
             bool significant = false;
             var valueIndex = 0;

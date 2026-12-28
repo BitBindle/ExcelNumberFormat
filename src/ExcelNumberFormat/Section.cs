@@ -21,6 +21,11 @@ namespace ExcelNumberFormat
 
         public DecimalSection Number { get; set; }
 
+        /// <summary>
+        /// The code AM/PM after a number and the text after this code, or null: "0 AM/PM" shows 46371.875 as "46372 pm".
+        /// </summary>
+        public Section HalfOfDay { get; set; }
+
         public List<string> GeneralTextDateDurationParts { get; set; }
 
         /// <summary>

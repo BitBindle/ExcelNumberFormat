@@ -96,6 +96,8 @@ A locale code can also select these calendars and digits. The names, the dates a
 - Dates and times round to whole seconds, or to the longest fraction such as `.000`. A date without a time and the long date of `[$-F800]` also round: 0.999995 days after 2025-12-31 is 2026-01-01. A DateTime with the time 23:59:59.9999999 also shows the next day, except `DateTime.MaxValue`.
 - The code `b` shows the Thai year: `bbbb` shows 2566 for 2023. With a locale code, it shows the year of the calendar. `上午/下午` is AM/PM with these characters.
 - A fraction without an integer part has a limit, as in Excel: 32767 for the numerator of a constant denominator, and 2147483646 for the number with other denominators. A larger number shows as text.
+- In a fraction, Excel shows digits as text if they follow a decimal point and a text. The numerator is then before the point: `0.%0/0` shows 1.5 as `1500.%0/1`.
+- `0 AM/PM` shows a number and the half of the day, as in Excel. No Excel result is known for other numbers, such as `0.00 AM/PM`. In a number, AM/PM is valid only after the digits.
 - Targets net20 and netstandard1.0 for max compatibility.
 
 ## Formatting .NET types
