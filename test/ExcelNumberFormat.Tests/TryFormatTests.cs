@@ -102,12 +102,10 @@ namespace ExcelNumberFormat.Tests
         [TestCase(45000.7535532407, "H:MM AM/PM", "6:05 PM")]
         [TestCase(45000.7535532407, "MM:ss", "05:07")]
         [TestCase(45000.7535532407, "mm:ss MM", "05:07 03")]
-        // No recorded result has a month after a minute. DnaCalc shows the minute for MM. The library shows the month, because the hour already has its minute.
+        // Excel 16 for Windows with the region English (Switzerland) gives this result and the next results. The hour already has its minute.
         [TestCase(45000.7535532407, "hh:mm dd.MM.yyyy", "18:05 15.03.2023")]
-        // These cases follow from clock_letters in src/format/datetime.rs of DnaCalc
         [TestCase(45000.7535532407, "[h]:MM MM", "1080018:05 03")]
         [TestCase(45000.7535532407, "[h]:mm MM", "1080018:05 03")]
-        // The rule of MonthAndMinuteLetters: three or more letters are the month
         [TestCase(45000.7535532407, "MMM mmmm", "Mar March")]
         public void TestLowerCaseIsMinute(double value, string format, string expected)
         {

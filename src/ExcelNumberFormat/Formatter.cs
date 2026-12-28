@@ -48,6 +48,15 @@ namespace ExcelNumberFormat
                 return number.ToString(culture);
             }
 
+            // Excel also calculates the number codes of the long time of the system. It shows no time for a number that these codes can not show:
+            // 45000.75 with "[$-F400]0/5" has a numerator above the limit. A negative number has no time, so "0;[$-F400]0" shows -5 as 5.
+            if (node.SystemNumberCodes != null && !(value is DateTime))
+            {
+                var text = Format(value, node.SystemNumberCodes, culture, isDate1904, localeCultureResolver);
+                if (!isDate1904 && IsNegativeNumber(value))
+                    return text;
+            }
+
             // Excel shows a negative date of the 1904 date system as a minus sign and the date of the positive number
             if (isDate1904 && (node.Type == SectionType.Date || node.Type == SectionType.Duration) && IsNegativeNumber(value))
             {
@@ -116,7 +125,12 @@ namespace ExcelNumberFormat
 
             string AddHalfOfDay(string result)
             {
-                return node.HalfOfDay == null ? result : result + Format(value, node.HalfOfDay, culture, isDate1904, localeCultureResolver);
+                if (node.HalfOfDay == null)
+                    return result;
+
+                // A negative number has the half of the day of the positive number: "0 AM/PM" shows -0.25 as "0 am"
+                object time = IsNegativeNumber(value) ? Math.Abs(Convert.ToDouble(value)) : value;
+                return result + Format(time, node.HalfOfDay, culture, isDate1904, localeCultureResolver);
             }
         }
 
@@ -137,7 +151,7 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Formats a value for [$-F400], the long time of the system. Excel shows the time of day with the long time
-        /// format of the system. The other codes of the section have no effect, as for [$-F800].
+        /// format of the system. The date codes of the section have no effect, as for [$-F800].
         /// The culture of the call gives the pattern.
         /// </summary>
         static string FormatLongSystemTime(object value, CultureInfo culture, bool isDate1904)

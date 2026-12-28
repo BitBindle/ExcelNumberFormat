@@ -131,6 +131,9 @@ namespace ExcelNumberFormat
                     section.HidesSign = !section.IsImplicitGeneral && section.Condition.MatchesOnlyNegative();
                 else if (i == 1)
                     section.HidesSign = sections[0].Condition == null || GetNumericSectionCount(sections) != 2 || sections[0].Condition.HidesSignOfNextSection();
+
+                if (section.SystemNumberCodes != null)
+                    section.SystemNumberCodes.HidesSign = section.HidesSign;
             }
         }
 
