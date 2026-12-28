@@ -32,13 +32,32 @@ namespace ExcelNumberFormat.Tests
             Test(5, "0.00;;\"zero\"", "5.00");
         }
 
-        [TestCase("[<]0")]
-        [TestCase("[>-]0")]
-        [TestCase("[=.]0")]
-        public void TestConditionWithoutNumberIsInvalid(string formatString)
+        [TestCase("[<]\"a\";\"b\"", "a", "b", "b")]
+        [TestCase("[>-]\"a\";\"b\"", "b", "b", "a")]
+        [TestCase("[=.]\"a\";\"b\"", "-b", "a", "b")]
+        public void TestConditionWithoutNumberHasTheValueZero(string format, string negative, string zero, string positive)
         {
-            var format = new NumberFormat(formatString);
-            Assert.IsFalse(format.IsValid);
+            // Excel accepts "[>]0" (DnaCalc). The value 0 is from the function leading_number in the DnaCalc repository.
+            Test(-1, format, negative);
+            Test(0, format, zero);
+            Test(1, format, positive);
+        }
+
+        [TestCase("[>1e]0")]
+        [TestCase("[>1e+]0")]
+        public void TestExponentOfAConditionNeedsDigits(string format)
+        {
+            // The rule is from the function leading_number in the DnaCalc repository
+            Assert.IsFalse(new NumberFormat(format).IsValid);
+        }
+
+        [TestCase("[>+2]0;\"b\"")]
+        [TestCase("[>2e0]0;\"b\"")]
+        [TestCase("[>2x]0;\"b\"")]
+        public void TestConditionReadsTheLongestNumber(string format)
+        {
+            Test(2, format, "b");
+            Test(3, format, "3");
         }
 
         [TestMethod]

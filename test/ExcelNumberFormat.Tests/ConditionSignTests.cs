@@ -48,7 +48,7 @@ namespace ExcelNumberFormat.Tests
             Test(-5, "[<0]0", "5");
             Test(-150, "[>100]0;[<-100]0;0", "150");
             Test(-5, "[>100]0;[>-50]0;0", "-5");
-            Test(-5, "[>100]0;[>50]0;[<0]0", "-5");
+            Assert.IsFalse(new NumberFormat("[>100]0;[>50]0;[<0]0").IsValid); // Only the first two sections can have a condition
         }
 
         // Excel 16 for Windows gives these results of =TEXT(value, format)

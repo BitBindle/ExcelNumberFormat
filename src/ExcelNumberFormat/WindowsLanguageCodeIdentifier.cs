@@ -16,26 +16,107 @@ namespace ExcelNumberFormat
         /// </summary>
         public string LocaleName { get; set; }
 
-        public bool IsLongSystemDate => LocaleId == 0xF800;
+        public bool IsLongSystemDate => (LocaleId & 0xFFFF) == LongSystemDate;
 
-        public bool IsLongSystemTime => LocaleId == 0xF400;
+        public bool IsLongSystemTime => (LocaleId & 0xFFFF) == LongSystemTime;
+
+        private const int LongSystemDate = 0xF800;
+        private const int LongSystemTime = 0xF400;
+
+        /// <summary>
+        /// Reads a hexadecimal locale id. The tags x-sysdate and x-systime are the ids F800 and F400.
+        /// </summary>
+        public static bool TryParseLocaleId(string text, out int localeId)
+        {
+            if (string.Compare(text, "x-sysdate", StringComparison.OrdinalIgnoreCase) == 0)
+            {
+                localeId = LongSystemDate;
+                return true;
+            }
+
+            if (string.Compare(text, "x-systime", StringComparison.OrdinalIgnoreCase) == 0)
+            {
+                localeId = LongSystemTime;
+                return true;
+            }
+
+            return int.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out localeId);
+        }
 
         /// <summary>
         /// The third byte of the locale id is a Windows calendar id. For example, 6 is CAL_HIJRI.
         /// Excel 16 for Windows shows the calendar 17 (hexadecimal) for [$-970409], so the high bit does not select the calendar.
+        /// It is 0 for a value without a calendar: Excel shows [$-98F807]mmmm as [$-F807]mmmm.
         /// </summary>
-        public int Calendar => (LocaleId >> 16) & 0x7F;
+        public int Calendar => GetCalendar((LocaleId >> 16) & 0x7F);
+
+        private static int GetCalendar(int id)
+        {
+            return id <= LocaleCalendar.UmAlQura ? id : 0;
+        }
 
         /// <summary>
-        /// The fourth byte of the locale id is the number of a digit system.
+        /// The fourth byte of the locale id is the number of a digit system. Its high bit has no effect: Excel shows 12 as 一二 for [$-9B000409].
         /// </summary>
-        public int DigitSystem => (LocaleId >> 24) & 0xFF;
+        public int DigitSystem => (LocaleId >> 24) & 0x7F;
 
         /// <summary>
         /// The primary language of the locale id: its low 10 bits. 0 for a tag, for a code with only a calendar or a digit system,
         /// and for ids such as 0x400, the language of the user.
         /// </summary>
         public int PrimaryLanguage => LocaleId & 0x3FF;
+
+        /// <summary>
+        /// The locale id for the style of digits and for the Japanese era. It is 0 for a language tag of a language other than Japanese, Korean and Chinese.
+        /// Excel reads [$-F804] as the language [$-4], and [$-F404] and [$-FC04] as [$-404].
+        /// The rule is from the functions digit_numbering and country_of in the DnaCalc repository.
+        /// </summary>
+        public int EastAsianLocaleId
+        {
+            get
+            {
+                if (LocaleId == 0 && LocaleName != null)
+                    return FindEastAsianLocaleId(LocaleName);
+
+                const int language = 0x3FF;
+                const int firstCountry = 0x400;
+                var id = LocaleId & 0xFFFF;
+                switch (id >> 10)
+                {
+                    case 0x3D:
+                    case 0x3F:
+                        return firstCountry | (id & language);
+                    case 0x3E:
+                        return id & language;
+                    default:
+                        return id;
+                }
+            }
+        }
+
+        private static int FindEastAsianLocaleId(string tag)
+        {
+            var end = tag.IndexOf('-');
+            var language = end < 0 ? tag : tag.Substring(0, end);
+            if (string.Equals(language, "ja", StringComparison.OrdinalIgnoreCase))
+                return 0x411;
+
+            if (string.Equals(language, "ko", StringComparison.OrdinalIgnoreCase))
+                return 0x412;
+
+            if (!string.Equals(language, "zh", StringComparison.OrdinalIgnoreCase))
+                return 0;
+
+            // The script has priority over the region: zh-Hans-HK has the simplified digits
+            var isSimplified = tag.IndexOf("-Hans", StringComparison.OrdinalIgnoreCase) >= 0;
+            foreach (var part in new[] { "Hant", "TW", "HK", "MO", "CHT" })
+            {
+                if (!isSimplified && tag.IndexOf("-" + part, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return 0x404;
+            }
+
+            return 0x804;
+        }
 
         /// <summary>
         /// The code names a language, not only a calendar or a digit system.

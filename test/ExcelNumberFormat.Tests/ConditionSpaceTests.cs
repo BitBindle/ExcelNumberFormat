@@ -41,9 +41,11 @@ namespace ExcelNumberFormat.Tests
         }
 
         [Test]
-        public void TestConditionWithOnlySpacesIsNotValid()
+        public void TestConditionWithOnlySpacesHasTheValueZero()
         {
-            Assert.IsFalse(new NumberFormat("[< ]0").IsValid);
+            // The rule is from the function leading_number in the DnaCalc repository. No Excel result is known for this format.
+            Assert.AreEqual("5", Format(-5, "[< ]0"));
+            Assert.AreEqual("a", Format(5, "[< ]0;\"a\""));
         }
     }
 }

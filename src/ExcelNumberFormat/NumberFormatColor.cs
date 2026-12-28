@@ -42,6 +42,8 @@ namespace ExcelNumberFormat
 
         internal static NumberFormatColor Parse(string expression)
         {
+            // Excel accepts spaces at the end of a name, and before and after the number
+            expression = expression.TrimEnd(' ');
             for (var i = 0; i < Names.Length; i++)
             {
                 if (string.Compare(expression, Names[i], StringComparison.OrdinalIgnoreCase) == 0)
@@ -51,7 +53,7 @@ namespace ExcelNumberFormat
             const string prefix = "Color";
             if (expression.Length > prefix.Length
                 && string.Compare(expression, 0, prefix, 0, prefix.Length, StringComparison.OrdinalIgnoreCase) == 0
-                && int.TryParse(expression.Substring(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                && int.TryParse(expression.Substring(prefix.Length), NumberStyles.AllowLeadingWhite, CultureInfo.InvariantCulture, out var index)
                 && index >= 1 && index <= 56)
             {
                 return new NumberFormatColor(null, index);

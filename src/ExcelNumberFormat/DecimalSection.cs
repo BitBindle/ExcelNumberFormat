@@ -93,7 +93,7 @@ namespace ExcelNumberFormat
                 var isBeforeDigit = i + 1 < tokens.Count && IsDigit(tokens[i + 1]);
                 if (isText)
                 {
-                    result.Add("\",\"");
+                    result.Add(Token.TextComma);
                 }
                 else if (!isBeforeDigit)
                 {

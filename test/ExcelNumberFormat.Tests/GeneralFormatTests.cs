@@ -151,7 +151,9 @@ namespace ExcelNumberFormat.Tests
             Test(5E-06, "General", "0.000005");
             Test(9.99999E-10, "General", "9.99999E-10");
             Test(1E-300, "General", "1E-300");
-            Test(double.Epsilon, "General", "4.94066E-324");
+
+            // A number below the normal range has the text 0 (DnaCalc, file numbers-at-the-edges.md, NUM.SUBNORMAL.TEXT)
+            Test(double.Epsilon, "General", "0");
         }
 
         // The decimal form must not round up to a power of ten that the scientific form does not reach

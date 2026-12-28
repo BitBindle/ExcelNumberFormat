@@ -65,8 +65,11 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("12 1/2%%", Format(0.00125, "# ?/?%%"));
             Assert.AreEqual("%12 1/2", Format(0.125, "%# ?/?"));
             Assert.AreEqual(" 1/2%", Format(0.5, "# ?/?\"%\""));
-            Assert.AreEqual("0    " + new string('%', 160), Format(0, "# ?/?" + new string('%', 160)));
-            Assert.AreEqual(double.PositiveInfinity.ToString(CultureInfo.InvariantCulture), Format(0.5, "# ?/?" + new string('%', 160)));
+
+            // Excel shows a number that is too large for a double as 0 (DnaCalc, function render)
+            var signs = new string('%', 20);
+            Assert.AreEqual("0    " + signs, Format(0, "# ?/?" + signs));
+            Assert.AreEqual("0    " + signs, Format(1E+300, "# ?/?" + signs));
         }
 
         [TestMethod]
@@ -109,8 +112,10 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestZeroWithManyPercentSigns()
         {
-            var signs = new string('%', 160);
+            // A section has at most 32 items (DnaCalc, constant ITEM_LIMIT)
+            var signs = new string('%', 31);
             Assert.AreEqual("0" + signs, Format(0, "0" + signs));
+            Assert.IsFalse(new NumberFormat("0%" + signs).IsValid);
         }
 
         [TestMethod]

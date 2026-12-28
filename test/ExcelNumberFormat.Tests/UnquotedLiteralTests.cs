@@ -45,7 +45,8 @@ namespace ExcelNumberFormat.Tests
             foreach (var literal in Literals)
                 Test("Ann", literal + "@", literal + "Ann");
 
-            Test("Ann", "/@", "/Ann");
+            // A slash is not a text at the start of a section (DnaCalc)
+            Assert.IsFalse(new NumberFormat("/@").IsValid);
         }
 
         [TestMethod]

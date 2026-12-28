@@ -7,15 +7,15 @@ namespace ExcelNumberFormat
 {
     static internal class Formatter
     {
-        private const int JapaneseLcid = 0x411;
+        private const int Japanese = 0x11;
         private const int MaxDigits = 15;
         private const int ThaiYearOffset = 543;
+        private const long SecondsPerDay = 86400;
 
-        // The difference between 1 and the next double. double.Epsilon is a different number.
-        private const double DoubleEpsilon = 1.0 / (1L << 52);
-
-        // The largest numerator that Excel shows for a constant denominator without an integer part
-        private const int MaxConstantNumerator = 32767;
+        /// <summary>
+        /// From this number on, Excel shows an elapsed time with 15 significant digits and zeros after them.
+        /// </summary>
+        private const double MaxExactElapsedTime = 1e15;
 
         private const string ThaiDay = "วัน";
 
@@ -97,16 +97,19 @@ namespace ExcelNumberFormat
                     return FormatElapsedTime(value, node, culture, isDate1904, localeCultureResolver);
 
                 case SectionType.General:
-                    return FormatGeneralText(FormatGeneral(value, node, culture), node.GeneralTextDateDurationParts);
+                    return FormatGeneralSection(value, node, culture);
 
                 case SectionType.Text:
-                    return FormatGeneralText(CompatibleConvert.ToString(value, culture), node.GeneralTextDateDurationParts);
+                    var literal = FormatGeneralText(CompatibleConvert.ToString(value, culture), node.GeneralTextDateDurationParts, culture);
+
+                    // Excel shows the sign of a number also before a text: -1 with "x" in quotes is -x
+                    return IsNegativeNumber(value) && !node.HidesSign && !node.GeneralTextDateDurationParts.Contains("@") ? "-" + literal : literal;
 
                 case SectionType.Exponential:
-                    return FormatExponential(ToDoubleHidingSign(value, node, culture), node, culture);
+                    return ExponentialFormatter.Format(ToDoubleHidingSign(value, node, culture), node, culture);
 
                 case SectionType.Fraction:
-                    return FormatFraction(ToDoubleHidingSign(value, node, culture), node, culture);
+                    return FractionFormatter.Format(ToDoubleHidingSign(value, node, culture), node, culture);
 
                 default:
                     throw new InvalidOperationException("Unknown number format section");
@@ -137,9 +140,10 @@ namespace ExcelNumberFormat
         {
             ThrowIfNegative(value);
 
-            // The pattern shows whole seconds, so round as h:mm:ss does
+            // The pattern shows whole seconds, so round as h:mm:ss does.
+            // Excel shows a space before PM. Newer versions of .NET have a narrow no-break space in the pattern of some cultures.
             if (ExcelDateTime.TryConvert(RoundSubSeconds(value, 0), isDate1904, culture, out var excelDateTime))
-                return excelDateTime.ToString(culture.DateTimeFormat.LongTimePattern, culture);
+                return excelDateTime.ToString(culture.DateTimeFormat.LongTimePattern.Replace('\u202F', ' '), culture);
 
             throw new FormatException("Unexpected date value");
         }
@@ -204,20 +208,6 @@ namespace ExcelNumberFormat
             return value;
         }
 
-        /// <summary>
-        /// Converts a day count that RoundSubSeconds rounded to a TimeSpan with the same number of 10^-digits seconds.
-        /// TimeSpan.FromDays can cut the last tick, and then 1.005 days shows as 86831 seconds, not 86832.
-        /// </summary>
-        static TimeSpan RoundedDaysToTimeSpan(double days, int digits)
-        {
-            if (double.IsNaN(days) || double.IsInfinity(days) || Math.Abs(days) > 1e7)
-                return TimeSpan.FromDays(days);
-
-            var unit = TicksPerFractionDigit(digits);
-            var units = Math.Round(days * (TimeSpan.TicksPerDay / unit));
-            return new TimeSpan((long)units * unit);
-        }
-
         static long TicksPerFractionDigit(int digits)
         {
             var unit = TimeSpan.TicksPerSecond;
@@ -227,68 +217,16 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Rounds a numeric day count to a whole number of 10^-digits seconds, half away from zero on the exact value of the double.
-        /// Excel does the same: 3661.25 seconds is stored just below .25 and shows as .2, while 12.35 is stored just above and shows as .4.
-        /// Uses 128-bit integer arithmetic, as System.Numerics is not available on all target frameworks.
+        /// Rounds a number of days to a whole number of 10^-digits seconds, in the same steps as Excel.
         /// </summary>
         static double RoundSubSeconds(double value, int digits)
         {
             if (double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) > 1e7)
                 return value;
 
-            // |value| = mantissa * 2^exponent
-            var bits = BitConverter.DoubleToInt64Bits(Math.Abs(value));
-            var exponent = (int)((bits >> 52) & 0x7FF);
-            var mantissa = (ulong)(bits & 0xFFFFFFFFFFFFFL);
-            if (exponent == 0)
-                exponent++;
-            else
-                mantissa |= 1UL << 52;
-            exponent -= 1075;
-
-            // Units per day: 86400 seconds, each split in 10^digits parts
-            ulong unitsPerDay = 86400;
-            for (var i = 0; i < digits; i++)
-                unitsPerDay *= 10;
-
-            ulong units;
-            if (exponent >= 0)
-            {
-                units = (mantissa << exponent) * unitsPerDay;
-            }
-            else
-            {
-                // mantissa * unitsPerDay needs up to 80 bits: (hi, lo) = p1 * 2^32 + p0
-                var p0 = (mantissa & 0xFFFFFFFFUL) * unitsPerDay;
-                var p1 = (mantissa >> 32) * unitsPerDay;
-                var lo = p0 + (p1 << 32);
-                var hi = (p1 >> 32) + (lo < p0 ? 1UL : 0UL);
-
-                // Add one half, then divide by 2^shift
-                var shift = -exponent;
-                if (shift > 80)
-                {
-                    units = 0;
-                }
-                else
-                {
-                    if (shift - 1 < 64)
-                    {
-                        var half = 1UL << (shift - 1);
-                        lo += half;
-                        if (lo < half)
-                            hi++;
-                    }
-                    else
-                    {
-                        hi += 1UL << (shift - 65);
-                    }
-
-                    units = shift < 64 ? (lo >> shift) | (hi << (64 - shift)) : hi >> (shift - 64);
-                }
-            }
-
-            var rounded = (double)units / (double)unitsPerDay;
+            var scale = TimeSpan.TicksPerSecond / TicksPerFractionDigit(digits);
+            var seconds = SplitDays(Math.Abs(value), digits, out var fraction, out _);
+            var rounded = (double)(seconds * scale + fraction) / (SecondsPerDay * scale);
             return value < 0 ? -rounded : rounded;
         }
 
@@ -324,8 +262,8 @@ namespace ExcelNumberFormat
             if (double.IsNaN(value) || double.IsInfinity(value))
                 return CompatibleConvert.ToString(value, culture);
 
-            // Also negative zero
-            if (value == 0)
+            // Also negative zero, and a number below the normal range (DnaCalc, function general)
+            if (Math.Abs(value) < ExponentialFormatter.MinNormal)
                 return "0";
 
             var numberFormat = culture.NumberFormat;
@@ -496,7 +434,20 @@ namespace ExcelNumberFormat
             return count;
         }
 
-        static string FormatGeneralText(string text, List<string> tokens)
+        /// <summary>
+        /// Excel shows the sign of a number before the text of the section: -5 with "Total: " and General is -Total: 5.
+        /// </summary>
+        static string FormatGeneralSection(object value, Section node, CultureInfo culture)
+        {
+            var tokens = node.GeneralTextDateDurationParts;
+            if (tokens.Count == 1 || node.HidesSign || !IsNegativeNumber(value))
+                return FormatGeneralText(FormatGeneral(value, node, culture), tokens, culture);
+
+            var absolute = Math.Abs(Convert.ToDouble(value, culture));
+            return culture.NumberFormat.NegativeSign + FormatGeneralText(FormatGeneral(absolute, node, culture), tokens, culture);
+        }
+
+        static string FormatGeneralText(string text, List<string> tokens, CultureInfo culture)
         {
             var result = new StringBuilder();
             for (var i = 0; i < tokens.Count; i++)
@@ -508,7 +459,7 @@ namespace ExcelNumberFormat
                 }
                 else
                 {
-                    FormatLiteral(token, result);
+                    FormatLiteralOrPoint(token, culture, result);
                 }
             }
             return result.ToString();
@@ -533,25 +484,45 @@ namespace ExcelNumberFormat
             if (!isElapsedOnly)
                 ThrowIfNegative(value);
 
-            var roundedValue = RoundSubSeconds(value, digits);
-            TimeSpan timeSpan;
+            // The value is a TimeSpan or a number of days
             bool isNegative;
+            double absoluteDays;
+            long seconds;
+            int milliseconds;
+            string largeElapsedTime = null;
             ExcelDateTime date = null;
-            if (roundedValue is TimeSpan)
+            if (value is TimeSpan)
             {
-                timeSpan = (TimeSpan)roundedValue;
+                var timeSpan = (TimeSpan)RoundSubSeconds(value, digits);
                 isNegative = timeSpan.Ticks < 0;
+                absoluteDays = Math.Abs(timeSpan.TotalDays);
+                seconds = Math.Abs(timeSpan.Ticks / TimeSpan.TicksPerSecond);
+                milliseconds = Math.Abs(timeSpan.Milliseconds);
             }
             else
             {
+                var days = Convert.ToDouble(value);
+                if (double.IsNaN(days) || double.IsInfinity(days))
+                    throw new FormatException("Unexpected elapsed time");
+
                 // Without a date, the caller shows the value as text
-                var days = Convert.ToDouble(roundedValue);
-                if (!isElapsedOnly && !ExcelDateTime.TryConvert(days, isDate1904, culture, out date))
+                if (!isElapsedOnly && !ExcelDateTime.TryConvert(RoundSubSeconds(days, digits), isDate1904, culture, out date))
                     throw new FormatException("Unexpected date value");
 
                 // Excel shows -0.0000001 with [ss] as -00
-                timeSpan = RoundedDaysToTimeSpan(days, digits);
-                isNegative = isElapsedOnly && Convert.ToDouble(value) < 0;
+                isNegative = isElapsedOnly && days < 0;
+                absoluteDays = Math.Abs(days);
+                var elapsedTime = absoluteDays * (SecondsPerDay / ClockCodes.GetSeconds(elapsedUnit));
+                if (elapsedTime >= MaxExactElapsedTime)
+                {
+                    if (double.IsInfinity(elapsedTime))
+                        throw new FormatException("Unexpected elapsed time");
+
+                    largeElapsedTime = SignificantDigits.RoundToFixed(elapsedTime, 0);
+                }
+
+                seconds = SplitDays(largeElapsedTime == null ? absoluteDays : 0, digits, out var fraction, out _);
+                milliseconds = (int)(fraction * TicksPerFractionDigit(digits) / TimeSpan.TicksPerMillisecond);
             }
 
             var result = new StringBuilder();
@@ -560,7 +531,6 @@ namespace ExcelNumberFormat
             if (isNegative && !node.HidesSign)
                 result.Append("-");
 
-            var seconds = Math.Abs(timeSpan.Ticks / TimeSpan.TicksPerSecond);
             var elapsedSeconds = seconds;
             var isAfterOtherCode = false;
             for (var i = 0; i < tokens.Count; i++)
@@ -578,7 +548,8 @@ namespace ExcelNumberFormat
                     // Only the code in brackets can have more than two digits: [hhh] hhh shows 60 days as 1440 1440
                     var isBracket = Token.IsDurationPart(token);
                     var width = isBracket ? token.Length - 2 : token.Length;
-                    AppendPadded(units, isElapsed && isBracket ? width : Math.Min(width, 2), result);
+                    var text = isElapsed && largeElapsedTime != null ? largeElapsedTime : units.ToString(CultureInfo.InvariantCulture);
+                    result.Append(text.PadLeft(isElapsed && isBracket ? width : Math.Min(width, 2), '0'));
                     if (isElapsed)
                         node.Digits?.ReplaceCount(result, start);
                     else
@@ -586,13 +557,13 @@ namespace ExcelNumberFormat
                 }
                 else if (Token.IsSubSecond(token))
                 {
-                    result.Append(FormatSubSeconds(Math.Abs(timeSpan.Milliseconds), token.Length - 1, culture));
+                    result.Append(FormatSubSeconds(milliseconds, token.Length - 1, culture));
                     node.Digits?.Replace(result, start);
                 }
                 else if (Token.IsDateCode(token))
                 {
                     // The codes show no sign, so the date is that of the positive time
-                    if (date == null && !ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out date))
+                    if (date == null && !ExcelDateTime.TryConvert(absoluteDays, isDate1904, culture, out date))
                         throw new FormatException("Unexpected date value");
 
                     result.Append(FormatDate(date, i, i + 1, node, culture, localeCultureResolver));
@@ -607,7 +578,7 @@ namespace ExcelNumberFormat
                 if (unit != elapsedUnit && !isAfterOtherCode)
                 {
                     isAfterOtherCode = true;
-                    elapsedSeconds = GetSecondsOfLastPart(value is TimeSpan ? Math.Abs(((TimeSpan)value).TotalDays) : Math.Abs(Convert.ToDouble(value)), digits);
+                    elapsedSeconds = GetSecondsOfLastPart(value is TimeSpan ? Math.Abs(((TimeSpan)value).TotalDays) : absoluteDays, digits);
                 }
             }
 
@@ -621,35 +592,80 @@ namespace ExcelNumberFormat
         /// </summary>
         private static long GetSecondsOfLastPart(double days, int digits)
         {
-            SplitDays(days, digits, out var lastPart);
-            return SplitDays(lastPart, digits, out _);
+            SplitDays(days, digits, out _, out var lastPart);
+            return SplitDays(lastPart, digits, out _, out _);
         }
 
         /// <summary>
-        /// Splits a number of days in the same steps as Excel, with half of the last shown digit added. Returns the whole seconds.
+        /// Splits a number of days in the same steps as Excel, with half of the last shown digit added. Each step rounds to a double.
+        /// So 0.37767939814814816 days with [h]:mm:ss show as 9:03:51, although the exact number of seconds is above 32631.5.
+        /// The rule is that of the function from_serial in the DnaCalc repository.
         /// </summary>
-        private static long SplitDays(double days, int digits, out double lastPart)
+        /// <param name="days">The number of days, from 0 on.</param>
+        /// <param name="digits">The number of shown digits of the fraction of a second.</param>
+        /// <param name="fraction">The shown digits of the fraction of a second.</param>
+        /// <param name="lastPart">The seconds with their fraction, or the shown digits of the fraction if the format shows them.</param>
+        /// <returns>The whole seconds.</returns>
+        private static long SplitDays(double days, int digits, out long fraction, out double lastPart)
         {
             var scale = TimeSpan.TicksPerSecond / TicksPerFractionDigit(digits);
-            var rounded = days + 0.5 / (86400 * scale);
+            var rounded = days + 0.5 / (SecondsPerDay * scale);
             var wholeDays = Math.Floor(rounded);
             var hours = (rounded - wholeDays) * 24;
             var minutes = (hours - Math.Floor(hours)) * 60;
             var seconds = (minutes - Math.Floor(minutes)) * 60;
-            lastPart = digits == 0 ? seconds : (seconds - Math.Floor(seconds)) * scale;
-            return (long)wholeDays * 86400 + (long)hours * 3600 + (long)minutes * 60 + (long)seconds;
+            var ticks = (seconds - Math.Floor(seconds)) * scale;
+            fraction = (long)ticks;
+            lastPart = digits == 0 ? seconds : ticks;
+            return (long)wholeDays * SecondsPerDay + (long)hours * 3600 + (long)minutes * 60 + (long)seconds;
         }
 
-        private static void AppendPadded(long value, int digits, StringBuilder result)
+        /// <summary>
+        /// Excel shows an hour from 1 to 12 if AM/PM follows it before the next hour. The last hour also has 12 hours if AM/PM is before it.
+        /// So "h h AM/PM" shows 0.875 as "21 9 PM". The rule is from the DnaCalc repository, with results of Excel 16 for Windows.
+        /// </summary>
+        private static bool IsTwelveHour(List<string> tokens, int index)
         {
-            result.Append(value.ToString("D" + digits, CultureInfo.InvariantCulture));
+            for (var i = index + 1; i < tokens.Count; i++)
+            {
+                if (Token.IsAmPm(tokens[i]))
+                    return true;
+
+                if (tokens[i][0] == 'h' || tokens[i][0] == 'H')
+                    return false;
+            }
+
+            return tokens.Exists(Token.IsAmPm);
+        }
+
+        /// <summary>
+        /// Is the language Japanese? The language is that of the locale code. Without a language in the format, it is the language of the culture.
+        /// The rule for the region and the other countries of a locale id is from the function writes_japanese_era in the DnaCalc repository.
+        /// </summary>
+        private static bool HasJapaneseEra(Section node, CultureInfo culture)
+        {
+            // The calendar code B1 is not a calendar of the locale code, and it does not change the era
+            var lcid = node.Lcid;
+            var isUsualCalendar = node.Calendar == 0 || (node.Calendar == LocaleCalendar.Gregorian && (lcid == null || lcid.Calendar == 0));
+            if (!isUsualCalendar)
+                return false;
+
+            if (lcid == null || !lcid.HasLanguage)
+                return culture.TwoLetterISOLanguageName == "ja";
+
+            const int japan = 0x411;
+            return lcid.EastAsianLocaleId == japan || lcid.EastAsianLocaleId == Japanese;
+        }
+
+        private static bool IsEraCode(string token)
+        {
+            return token[0] == 'g' || token[0] == 'G' || token[0] == 'e';
         }
 
         private static string FormatDate(ExcelDateTime date, int firstToken, int endToken, Section node, CultureInfo culture, LocaleCultureResolver localeCultureResolver)
         {
             var lcid = node.Lcid;
             var tokens = node.GeneralTextDateDurationParts;
-            var containsAmPm = tokens.Exists(Token.IsAmPm);
 
             // The locale code selects the language of the month names, day names and AM/PM designators.
             // The separators, and the names for an unknown locale code, come from the culture of the call.
@@ -666,10 +682,10 @@ namespace ExcelNumberFormat
             var hasNameTable = isCalendarDate && (LocaleCalendar.HasHijriMonths(node.Calendar) || (node.Calendar == LocaleCalendar.Persian && lcid.HasLanguage));
             CalendarNames tableNames = null;
 
-            // Only the Japanese locale and the Japanese calendar print the era name and count years from the start of the era.
-            // The digit system of the locale code does not change the era.
+            // Only the Japanese language and the Japanese calendar print the era name and count years from the start of the era.
             var isJapanese = node.Calendar == LocaleCalendar.Japanese;
-            var japaneseEra = isJapanese || (!isCalendarDate && lcid != null && (lcid.LocaleId & 0xFFFFFF) == JapaneseLcid) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
+            JapaneseEra japaneseEra = null;
+            var isEraKnown = false;
 
             // Some calendars have month and day names of their own, which replace the names of the language
             var hasOwnNames = isCalendarDate && LocaleCalendar.HasMonthNames(node.Calendar) && lcid.HasLanguage;
@@ -680,6 +696,12 @@ namespace ExcelNumberFormat
             {
                 var token = tokens[i];
                 var start = result.Length;
+
+                if (!isEraKnown && (isJapanese || IsEraCode(token)))
+                {
+                    japaneseEra = isJapanese || HasJapaneseEra(node, culture) ? JapaneseEra.Find(date.AdjustedDateTime) : null;
+                    isEraKnown = true;
+                }
 
                 if (token.StartsWith("y", StringComparison.OrdinalIgnoreCase) && isJapanese && japaneseEra != null)
                 {
@@ -729,8 +751,9 @@ namespace ExcelNumberFormat
                                 name = GetMonthName(digits == 3 ? format.AbbreviatedMonthNames : format.MonthNames, month, node.Calendar);
                             }
 
-                            // mmmmm shows the first character. The month 13 can have no name.
-                            result.Append(name, 0, digits == 5 ? Math.Min(1, name.Length) : name.Length);
+                            // mmmmm shows the first character. The month 13 can have no name. The Hebrew calendar shows the complete name.
+                            var isFirstCharacter = digits == 5 && node.Calendar != LocaleCalendar.Hebrew;
+                            result.Append(name, 0, isFirstCharacter ? Math.Min(1, name.Length) : name.Length);
                         }
                         else
                         {
@@ -769,7 +792,7 @@ namespace ExcelNumberFormat
                 else if (token.StartsWith("h", StringComparison.OrdinalIgnoreCase))
                 {
                     var digits = token.Length;
-                    if (containsAmPm)
+                    if (IsTwelveHour(tokens, i))
                         result.Append(((date.Hour + 11) % 12 + 1).ToString("D" + digits));
                     else
                         result.Append(date.Hour.ToString("D" + digits));
@@ -806,13 +829,7 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("g", StringComparison.OrdinalIgnoreCase))
                 {
-                    var digits = token.Length;
-                    // Excel shows no era for a calendar of the locale code or of B2. An earlier branch shows the Japanese era.
-                    if (node.Calendar == 0)
-                    {
-                        var era = culture.DateTimeFormat.Calendar.GetEra(date.AdjustedDateTime);
-                        result.Append(digits < 3 ? culture.DateTimeFormat.GetAbbreviatedEraName(era) : culture.DateTimeFormat.GetEraName(era));
-                    }
+                    // Only Japanese has an era, and an earlier branch shows it. Excel 16 for Windows with an English region shows 46000.75 with gg/mm/aaaa as /12/Tuesday.
                 }
                 else if (string.Compare(token, "am/pm", StringComparison.OrdinalIgnoreCase) == 0)
                 {
@@ -835,7 +852,7 @@ namespace ExcelNumberFormat
                         result.Append(ampm.ToLowerInvariant());
                     }
                 }
-                else if (token.StartsWith(".0"))
+                else if (Token.IsSubSecond(token))
                 {
                     result.Append(FormatSubSeconds(date.Millisecond, token.Length - 1, culture));
                 }
@@ -847,7 +864,7 @@ namespace ExcelNumberFormat
                 }
 
                 // This also changes a digit in a name, such as the month 9月. No Excel result is known for that.
-                if (token.StartsWith(".0"))
+                if (Token.IsSubSecond(token))
                     node.Digits?.Replace(result, start);
                 else
                     node.Digits?.ReplaceDatePart(result, start);
@@ -892,7 +909,7 @@ namespace ExcelNumberFormat
             }
             else
             {
-                FormatLiteral(token, result);
+                FormatLiteral(token, culture, result);
             }
         }
 
@@ -1141,18 +1158,33 @@ namespace ExcelNumberFormat
                 value = value * format.PercentMultiplier;
 
             var result = new StringBuilder();
+            if (!format.DecimalSeparator && GetDigitCount(format.BeforeDecimal) == 0)
+            {
+                // Without a placeholder and a decimal separator, Excel shows only the text and the sign: "365" shows -12 as -365
+                if (value < 0 && (double.IsInfinity(value) || HasDigitAboveZero(SignificantDigits.RoundToFixed(-value, 0))))
+                    result.Append("-");
+
+                foreach (var token in format.BeforeDecimal)
+                    FormatLiteral(token, culture, result);
+
+                return result.ToString();
+            }
+
             // Without a placeholder before the decimal separator, Excel shows no 0 there: ".#0" shows 0 as ".0"
-            FormatNumber(value, format.BeforeDecimal, format.DecimalSeparator, format.AfterDecimal, thousandSeparator, true, culture, digits, result);
+            FormatNumber(value, format.BeforeDecimal, format.DecimalSeparator, format.AfterDecimal, thousandSeparator, culture, digits, result);
             return result.ToString();
         }
 
-        static void FormatNumber(double value, List<string> beforeDecimal, bool decimalSeparator, List<string> afterDecimal, bool thousandSeparator, bool hidesZero, CultureInfo culture, DigitSystem digits, StringBuilder result)
+        static void FormatNumber(double value, List<string> beforeDecimal, bool decimalSeparator, List<string> afterDecimal, bool thousandSeparator, CultureInfo culture, DigitSystem digits, StringBuilder result)
         {
+            if (double.IsInfinity(value))
+                throw new FormatException("The number is too large");
+
             int signitificantDigits = 0;
             if (afterDecimal != null)
                 signitificantDigits = GetDigitCount(afterDecimal);
 
-            var valueString = RoundToFixed(Math.Abs(value), signitificantDigits);
+            var valueString = SignificantDigits.RoundToFixed(Math.Abs(value), signitificantDigits);
             var valueStrings = valueString.Split('.');
             var thousandsString = valueStrings[0];
             var decimalString = valueStrings.Length > 1 ? valueStrings[1].TrimEnd('0') : "";
@@ -1165,7 +1197,7 @@ namespace ExcelNumberFormat
 
             if (beforeDecimal != null)
             {
-                if (hidesZero && thousandsString == "0" && GetDigitCount(beforeDecimal) == 0)
+                if (thousandsString == "0" && GetDigitCount(beforeDecimal) == 0)
                     thousandsString = "";
 
                 FormatThousands(thousandsString, thousandSeparator, false, beforeDecimal, culture, digits, result);
@@ -1177,7 +1209,7 @@ namespace ExcelNumberFormat
 
             if (afterDecimal != null)
             {
-                FormatDecimals(decimalString, afterDecimal, digits, result);
+                FormatDecimals(decimalString, afterDecimal, culture, digits, result);
             }
         }
 
@@ -1190,22 +1222,6 @@ namespace ExcelNumberFormat
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// Formats a non-negative value with a fixed number of decimals, rounding half away from zero like Excel.
-        /// The double is first reduced to 15 significant digits, as Excel does, so 2.675 rounds to 2.68.
-        /// </summary>
-        static string RoundToFixed(double value, int digits)
-        {
-            if (digits <= 28 && value < 7.9e28)
-            {
-                var decimalValue = decimal.Parse(value.ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
-                var rounded = Math.Round(decimalValue, digits, MidpointRounding.AwayFromZero);
-                return rounded.ToString("F" + digits, CultureInfo.InvariantCulture);
-            }
-
-            return value.ToString("F" + digits, CultureInfo.InvariantCulture);
         }
 
         /// <summary>
@@ -1266,14 +1282,15 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// A decimal separator in a fraction is a text. It comes from the culture, as in a number.
+        /// Formats a text. A decimal separator that is a text comes from the culture, as in a number.
+        /// It is a text in a fraction, in an exponent, beside General and after a calendar code.
         /// </summary>
-        static void FormatLiteralOrPoint(string token, CultureInfo culture, StringBuilder result)
+        internal static void FormatLiteralOrPoint(string token, CultureInfo culture, StringBuilder result)
         {
             if (token == ".")
                 result.Append(culture.NumberFormat.NumberDecimalSeparator);
             else
-                FormatLiteral(token, result);
+                FormatLiteral(token, culture, result);
         }
 
         static void FormatThousandSeparator(string valueString, int digit, string separator, StringBuilder result)
@@ -1288,7 +1305,7 @@ namespace ExcelNumberFormat
         /// <summary>
         /// Prints left-aligned, right-padded integer after the decimal separator. Does not print significant zero.
         /// </summary>
-        public static void FormatDecimals(string valueString, List<string> tokens, DigitSystem digits, StringBuilder result)
+        public static void FormatDecimals(string valueString, List<string> tokens, CultureInfo culture, DigitSystem digits, StringBuilder result)
         {
             var significant = true;
             var unpaddedDigits = valueString.Length;
@@ -1311,340 +1328,9 @@ namespace ExcelNumberFormat
                 }
                 else
                 {
-                    FormatLiteral(token, result);
+                    FormatLiteral(token, culture, result);
                 }
             }
-        }
-
-        static string FormatExponential(double value, Section format, CultureInfo culture)
-        {
-            // The application shall display a number to the right of 
-            // the "E" symbol that corresponds to the number of places that 
-            // the decimal point was moved. 
-
-            var baseDigits = 0;
-            if (format.Exponential.BeforeDecimal != null)
-            {
-                baseDigits = GetDigitCount(format.Exponential.BeforeDecimal);
-            }
-
-            var exponent = 0;
-
-            // A percent sign in a scientific section is only text. Excel does not multiply by 100 for it.
-            var mantissa = value;
-            var step = Math.Max(baseDigits, 1);
-            var afterDecimalDigits = format.Exponential.AfterDecimal != null ? GetDigitCount(format.Exponential.AfterDecimal) : 0;
-
-            // Zero has no exponent
-            if (value != 0)
-            {
-                exponent = (int)Math.Floor(Math.Log10(Math.Abs(value)));
-                mantissa = value / Math.Pow(10, exponent);
-
-                var shift = baseDigits > 0 ? Math.Abs(exponent) % baseDigits : 0;
-                if (shift > 0)
-                {
-                    if (exponent < 0)
-                        shift = (baseDigits - shift);
-
-                    mantissa *= Math.Pow(10, shift);
-                    exponent -= shift;
-                }
-
-                // Rounding the mantissa can carry it to the next power of ten, 9.999 with 0.00E+00 is 1.00E+01
-                var rounded = double.Parse(Math.Abs(mantissa).ToString("F" + afterDecimalDigits, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-                if (rounded >= Math.Pow(10, step))
-                {
-                    mantissa /= Math.Pow(10, step);
-                    exponent += step;
-                }
-            }
-
-            var result = new StringBuilder();
-
-            // Excel shows the value 0 with a 0 for each placeholder before the decimal separator: "####.####" shows 0000.
-            var beforeDecimal = value == 0 ? ReplacePlaceholdersWithZero(format.Exponential.BeforeDecimal) : format.Exponential.BeforeDecimal;
-            FormatNumber(mantissa, beforeDecimal, format.Exponential.DecimalSeparator, format.Exponential.AfterDecimal, format.Exponential.ThousandSeparator, false, culture, format.Digits, result);
-
-            result.Append(format.Exponential.ExponentialToken[0]);
-
-            // The sign is directly before the first placeholder or digit of the exponent, after another literal
-            foreach (var token in format.Exponential.PowerPrefix)
-                FormatLiteral(token, result);
-
-            if (format.Exponential.ExponentialToken[1] == '+' && exponent >= 0)
-            {
-                result.Append("+");
-            }
-            else if (exponent < 0)
-            {
-                result.Append("-");
-            }
-
-            FormatThousands(Math.Abs(exponent).ToString(CultureInfo.InvariantCulture), false, true, format.Exponential.Power, culture, format.Digits, result);
-            return result.ToString();
-        }
-
-        static List<string> ReplacePlaceholdersWithZero(List<string> tokens)
-        {
-            if (tokens == null)
-                return null;
-
-            var result = new List<string>(tokens.Count);
-            foreach (var token in tokens)
-                result.Add(Token.IsPlaceholder(token) ? "0" : token);
-
-            return result;
-        }
-
-        static string FormatFraction(double value, Section format, CultureInfo culture)
-        {
-            // Excel multiplies by 100 for a percent sign: "# ?/?%" shows 0.005 as " 1/2%".
-            // With many percent signs, the multiplier or the result can be infinite.
-            if (value != 0)
-                value *= format.Fraction.PercentMultiplier;
-
-            // NaN and infinity have no digits to lay out
-            if (double.IsNaN(value) || double.IsInfinity(value))
-                return value.ToString(culture);
-
-            // Doubles, because the whole part and a numerator without a whole part can be larger than an int
-            double integral = 0;
-            double numerator;
-            int denominator;
-
-            bool sign = value < 0;
-            value = Math.Abs(value);
-
-            if (format.Fraction.IntegerPart != null)
-            {
-                // The denominator 1 leaves no fraction. Excel then rounds the complete number on 15 digits: 2.4999999999999991 shows as 3 with 0 ?/1.
-                if (format.Fraction.DenominatorConstant == 1)
-                    value = double.Parse(RoundToFixed(value, 0), CultureInfo.InvariantCulture);
-
-                integral = Math.Truncate(value);
-                value -= integral;
-            }
-
-            if (format.Fraction.DenominatorConstant != 0)
-            {
-                // Half away from zero: 1/16 with ?/8 shows as 1/8. The factor also rounds up a number that is one bit below the half, as in Excel.
-                denominator = format.Fraction.DenominatorConstant;
-                var rr = Math.Round(value * (1 + DoubleEpsilon) * denominator, MidpointRounding.AwayFromZero);
-                if (format.Fraction.IntegerPart == null && rr > MaxConstantNumerator)
-                    throw new FormatException("The numerator is too large");
-
-                // Without an integer part the fraction stays improper (7/4), otherwise a carry goes to the integer part
-                if (format.Fraction.IntegerPart != null)
-                {
-                    var carry = Math.Floor(rr / denominator);
-                    integral += carry;
-                    rr -= carry * denominator;
-                }
-
-                numerator = rr;
-            }
-            else
-            {
-                if (format.Fraction.IntegerPart == null && value >= int.MaxValue)
-                    throw new FormatException("The numerator is too large");
-
-                var denominatorDigits = Math.Min(GetDigitCount(format.Fraction.Denominator), 7);
-                GetFraction(value, (int)Math.Pow(10, denominatorDigits) - 1, out numerator, out denominator);
-
-                if (format.Fraction.IntegerPart != null && numerator >= denominator)
-                {
-                    integral += Math.Floor(numerator / denominator);
-                    numerator = 0;
-                    denominator = 1;
-                }
-            }
-
-            var integerPart = format.Fraction.IntegerPart;
-            var lastInteger = integerPart == null ? null : integerPart[integerPart.Count - 1];
-            if (format.Fraction.HasTextInNumerator && integral == 0 && (lastInteger == "#" || (lastInteger == "?" && numerator != 0)))
-                throw new FormatException("The integer part shows no digit before the decimal separator");
-
-            // Don't hide fraction if at least one zero in the numerator format
-            var numeratorZeros = GetZeroCount(format.Fraction.Numerator);
-            var hideFraction = (format.Fraction.IntegerPart != null && numerator == 0 && numeratorZeros == 0);
-
-            var result = new StringBuilder();
-
-            // Without an integer part, a fraction of 0 has no sign: -0.004 shows as 0/1 with ?/?, but as -0/1 with # 0/0
-            if (sign && (format.Fraction.IntegerPart != null || numerator != 0))
-                result.Append("-");
-
-            var hasSpaceInInteger = format.Fraction.HasTextInNumerator ? lastInteger == "?" : integerPart != null && integerPart.Contains("?");
-            var separatorLength = 0;
-            if (format.Fraction.IntegerPart != null)
-            {
-                // A "?" in the integer part or at the start of the numerator keeps the width of a hidden integer part.
-                // The value 0 then shows a 0 in the integer part also if the fraction shows its own 0.
-                var keepsWidth = hasSpaceInInteger || format.Fraction.Numerator.Find(Token.IsPlaceholder) == "?";
-                var significantZero = hideFraction || (numerator == 0 && keepsWidth);
-                FormatThousands(integral.ToString("F0", CultureInfo.InvariantCulture), format.Fraction.ThousandSeparator, significantZero, format.Fraction.IntegerPart, culture, format.Digits, result);
-
-                // Excel hides the literals between the integer part and the fraction if one of the two parts is hidden
-                var separatorStart = result.Length;
-                FormatThousands("", false, false, format.Fraction.IntegerSuffix, culture, format.Digits, result);
-                separatorLength = result.Length - separatorStart;
-
-                var hideInteger = integral == 0 && !significantZero && GetZeroCount(format.Fraction.IntegerPart) == 0;
-                if (hideInteger || hideFraction)
-                    result.Length = separatorStart;
-
-                if (hideInteger && keepsWidth)
-                    result.Append(' ', separatorLength);
-            }
-
-            var numeratorString = Math.Abs(numerator).ToString("F0", CultureInfo.InvariantCulture);
-            var denominatorString = denominator.ToString("F0", CultureInfo.InvariantCulture);
-
-            var fraction = new StringBuilder();
-
-            FormatThousands(numeratorString, false, true, format.Fraction.Numerator, culture, format.Digits, fraction);
-
-            fraction.Append("/");
-
-            if (format.Fraction.DenominatorPrefix != null)
-                FormatThousands("", false, false, format.Fraction.DenominatorPrefix, culture, format.Digits, fraction);
-
-            if (format.Fraction.DenominatorConstant != 0)
-            {
-                var start = fraction.Length;
-                fraction.Append(format.Fraction.DenominatorConstant.ToString());
-                format.Digits?.Replace(fraction, start);
-            }
-            else
-                FormatDenominator(denominatorString, format.Fraction.Denominator, format.Fraction.HasPoint, format.Digits, fraction);
-
-            if (format.Fraction.DenominatorSuffix != null)
-                FormatThousands("", false, false, format.Fraction.DenominatorSuffix, culture, format.Digits, fraction);
-
-            if (!hideFraction)
-                result.Append(fraction.ToString());
-            else if (hasSpaceInInteger || format.Fraction.Numerator.Contains("?") || format.Fraction.Denominator.Contains("?"))
-                result.Append(' ', separatorLength + fraction.Length);
-
-            if (format.Fraction.FractionSuffix != null)
-                FormatThousands("", false, false, format.Fraction.FractionSuffix, culture, format.Digits, result);
-
-            return result.ToString();
-        }
-
-        /// <summary>
-        /// The limit 2^31 of a product in <see cref="GetFraction"/>. It is from the function convergent of the DnaCalc repository.
-        /// </summary>
-        const double MaxNumeratorProduct = 2147483648;
-
-        // Adapted from ssf.js 'frac()' helper
-        static void GetFraction(double x, int D, out double nom, out int den)
-        {
-            var sgn = x < 0 ? -1 : 1;
-            var B = x * sgn;
-            var P_2 = 0.0;
-            var P_1 = 1.0;
-            var P = 0.0;
-            var Q_2 = 1.0;
-            var Q_1 = 0.0;
-            var Q = 0.0;
-            var A = Math.Floor(B);
-            while (Q_1 < D)
-            {
-                A = Math.Floor(B);
-
-                // Excel keeps the previous fraction if the product is too large: 32768 + 2^-16 shows as 32768/1 with ?/???????
-                if (A * P_1 >= MaxNumeratorProduct)
-                {
-                    P = P_1;
-                    Q = Q_1;
-                    break;
-                }
-
-                P = A * P_1 + P_2;
-                Q = A * Q_1 + Q_2;
-                if ((B - A) < 0.00000005) break;
-                B = 1 / (B - A);
-                P_2 = P_1; P_1 = P;
-                Q_2 = Q_1; Q_1 = Q;
-            }
-            if (Q > D) { if (Q_1 > D) { Q = Q_2; P = P_2; } else { Q = Q_1; P = P_1; } }
-            nom = sgn * P;
-            den = (int)Q;
-        }
-
-        /// <summary>
-        /// Prints the integer denominator of a fraction.
-        /// Assumes tokens contain only placeholders, valueString has fewer or equal number of digits as tokens.
-        /// If startsAtLeft is true, the first digit is at the first token, and the remaining tokens are after the digits.
-        /// If not, zeros come before the digits, and a "?" shows its space after the digits.
-        /// </summary>
-        public static void FormatDenominator(string valueString, List<string> tokens, bool startsAtLeft, DigitSystem digits, StringBuilder result)
-        {
-            if (!startsAtLeft)
-                valueString = valueString.PadLeft(GetDigitCount(tokens), '0');
-
-            bool significant = false;
-            var valueIndex = 0;
-            for (var tokenIndex = 0; tokenIndex < tokens.Count; ++tokenIndex)
-            {
-                var token = tokens[tokenIndex];
-                char c;
-                if (valueIndex < valueString.Length) {
-                    c = GetLeftAlignedValueDigit(token, valueString, valueIndex, significant, out valueIndex);
-
-                    if (c != '0')
-                        significant = true;
-                } else { 
-                    c = '0';
-                    significant = false;
-                }
-
-                FormatPlaceholder(token, c, significant, digits, result);
-            }
-        }
-
-        /// <summary>
-        /// Returns the first digit from valueString. If the token is '?' 
-        /// returns the first significant digit from valueString, or '0' if there are no significant digits.
-        /// The out valueIndex parameter contains the offset to the next digit in valueString.
-        /// </summary>
-        static char GetLeftAlignedValueDigit(string token, string valueString, int startIndex, bool significant, out int valueIndex)
-        {
-            char c;
-            valueIndex = startIndex;
-            if (valueIndex < valueString.Length)
-            {
-                c = valueString[valueIndex];
-                valueIndex++;
-
-                if (c != '0')
-                    significant = true;
-
-                if (token == "?" && !significant)
-                {
-                    // Eat insignificant zeros to left align denominator
-                    while (valueIndex < valueString.Length)
-                    {
-                        c = valueString[valueIndex];
-                        valueIndex++;
-
-                        if (c != '0')
-                        {
-                            significant = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            else
-            {
-                c = '0';
-                significant = false;
-            }
-
-            return c;
         }
 
         static void FormatPlaceholder(string token, char c, bool significant, DigitSystem digits, StringBuilder result)
@@ -1686,25 +1372,16 @@ namespace ExcelNumberFormat
             return counter;
         }
 
-        static int GetZeroCount(List<string> tokens)
-        {
-            var counter = 0;
-            foreach (var token in tokens)
-            {
-                if (token == "0")
-                {
-                    counter++;
-                }
-            }
-            return counter;
-        }
-
-        static void FormatLiteral(string token, StringBuilder result)
+        static void FormatLiteral(string token, CultureInfo culture, StringBuilder result)
         {
             string literal = string.Empty;
             if (token == ",")
             {
                 ; // skip commas
+            }
+            else if (token == Token.TextComma)
+            {
+                literal = culture.NumberFormat.NumberGroupSeparator;
             }
             else if (token.Length == 2 && (token[0] == '*' || token[0] == '\\'))
             {
@@ -1715,7 +1392,7 @@ namespace ExcelNumberFormat
             {
                 literal = " ";
             }
-            else if (token.StartsWith("\""))
+            else if (token[0] == '"')
             {
                 literal = token.Substring(1, token.Length - 2);
             }

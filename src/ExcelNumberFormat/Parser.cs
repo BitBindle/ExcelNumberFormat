@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace ExcelNumberFormat
 {
@@ -10,10 +11,11 @@ namespace ExcelNumberFormat
         {
             var tokenizer = new Tokenizer(formatString);
             var sections = new List<Section>();
+            SectionType? previousKind = null;
             syntaxError = false;
             while (true)
             {
-                var section = ParseSection(tokenizer, out var sectionSyntaxError, out var endedWithSeparator);
+                var section = ParseSection(tokenizer, out var kind, out var sectionSyntaxError, out var endedWithSeparator);
 
                 if (sectionSyntaxError)
                     syntaxError = true;
@@ -21,20 +23,71 @@ namespace ExcelNumberFormat
                 if (section == null)
                     break;
 
+                // Only the last section can have the code "@". The fourth section is for a text, so it can not have a number or a date.
+                // Only the first two sections can have a condition, and not with the code "@".
+                if (previousKind == SectionType.Text ||
+                    sections.Count == MaxSections ||
+                    (sections.Count == MaxSections - 1 && kind != null && kind != SectionType.Text) ||
+                    (section.Condition != null && (sections.Count >= 2 || kind == SectionType.Text)))
+                {
+                    syntaxError = true;
+                }
+
+                previousKind = kind;
                 sections.Add(section);
 
                 // A trailing separator ("0;") opens one more section, which is empty and hides the value.
                 if (endedWithSeparator && !tokenizer.HasMore)
                 {
+                    if (previousKind == SectionType.Text || sections.Count == MaxSections)
+                        syntaxError = true;
+
                     sections.Add(CreateEmptySection());
                     break;
                 }
             }
 
             if (!syntaxError)
+            {
+                Evaluator.SetIsSkipped(sections);
                 Evaluator.SetHidesSign(sections);
+                SetLocaleOfFirstSection(sections);
+            }
 
             return sections;
+        }
+
+        private const int MaxSections = 4;
+
+        /// <summary>
+        /// Excel uses the language, the calendar and the digits of the locale code in the first section for each section:
+        /// it shows -1234.125 with "0.0;[$-2000409]0.00" as 1234.13, without the Arabic digits of the second section.
+        /// A code for the long date or the long time of the system has an effect only on its own section.
+        /// </summary>
+        private static void SetLocaleOfFirstSection(List<Section> sections)
+        {
+            if (sections.Count < 2)
+                return;
+
+            var first = sections[0];
+            var isSystemCode = IsSystemCode(first.Lcid);
+            for (var i = 1; i < sections.Count; i++)
+            {
+                var section = sections[i];
+                if (IsSystemCode(section.Lcid))
+                    continue;
+
+                SetLocale(section, isSystemCode ? null : first.Lcid, isSystemCode ? null : first.Digits);
+                if (section.HalfOfDay != null)
+                    SetLocale(section.HalfOfDay, section.Lcid, section.Digits);
+            }
+        }
+
+        private static void SetLocale(Section section, WindowsLanguageCodeIdentifier localeIdentifier, DigitSystem digits)
+        {
+            section.Lcid = localeIdentifier;
+            section.Digits = digits;
+            section.Calendar = GetCalendar(localeIdentifier, section.CalendarCode);
         }
 
         /// <summary>
@@ -62,16 +115,30 @@ namespace ExcelNumberFormat
             };
         }
 
-        private static Section ParseSection(Tokenizer reader, out bool syntaxError, out bool endedWithSeparator)
+        private static List<string> GetTextCommas(List<string> tokens)
         {
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                if (tokens[i] == ",")
+                    tokens[i] = Token.TextComma;
+            }
+
+            return tokens;
+        }
+
+        private static Section ParseSection(Tokenizer reader, out SectionType? kind, out bool syntaxError, out bool endedWithSeparator)
+        {
+            kind = null;
             endedWithSeparator = false;
-            var invalidCondition = false;
+            var isInvalid = false;
+            var validator = new SectionValidator();
             bool hasDateParts = false;
             bool hasDurationParts = false;
             bool hasGeneralPart = false;
             bool hasTextPart = false;
-            bool hasPlaceholders = false;
-            bool isCalendarFirst = false;
+            bool hasLocaleCode = false;
+            bool isLocaleOnly = false;
+            string digitStyle = null;
             bool[] minutes = null;
             Condition condition = null;
             NumberFormatColor color = null;
@@ -89,13 +156,13 @@ namespace ExcelNumberFormat
                     break;
                 }
 
-                hasPlaceholders |= Token.IsPlaceholder(token);
+                if (token[0] != '[' || Token.IsDurationPart(token))
+                    isInvalid |= !validator.TryAdd(token);
 
                 if (Token.IsCalendar(token))
                 {
                     // Does not add to tokens. B1 is the Gregorian calendar and B2 the Hijri calendar.
                     calendar = token;
-                    isCalendarFirst = tokens.Count == 0;
                 }
                 else if (Token.IsDatePart(token))
                 {
@@ -113,24 +180,45 @@ namespace ExcelNumberFormat
                     hasTextPart |= true;
                     tokens.Add(token);
                 }
-                else if (token.StartsWith("["))
+                else if (token[0] == '[')
                 {
                     // Does not add to tokens. Absolute/elapsed time tokens
                     // also start with '[', but handled as date part above
+                    // Excel accepts one condition, one color, one style of digits and one locale code in a section, and no other text in brackets.
                     var expression = token.Substring(1, token.Length - 2);
                     if (TryParseCondition(expression, out var parseCondition))
-                        condition = parseCondition;
-                    else if (IsConditionLike(expression))
-                        invalidCondition = true;
-                    else if (TryParseColor(expression, out var parseColor))
-                        color = parseColor;
-                    else if (TryParseLocaleIdentifier(expression, out var parseLocaleIdentifier))
-                        localeIdentifier = parseLocaleIdentifier;
-                    else if (TryParseCurrencySymbol(expression, out var parseCurrencySymbol, out var currencyLocaleIdentifier))
                     {
-                        tokens.Add("\"" + parseCurrencySymbol + "\"");
-                        if (currencyLocaleIdentifier != null)
+                        isInvalid |= condition != null;
+                        condition = parseCondition;
+                    }
+                    else if (TryParseColor(expression, out var parseColor))
+                    {
+                        isInvalid |= color != null;
+                        color = parseColor;
+                    }
+                    else if (IsDigitStyle(expression))
+                    {
+                        isInvalid |= digitStyle != null;
+                        digitStyle = expression;
+                    }
+                    else if (expression.StartsWith("$", StringComparison.Ordinal))
+                    {
+                        isInvalid |= hasLocaleCode;
+                        hasLocaleCode = true;
+                        if (TryParseLocaleIdentifier(expression, out var parseLocaleIdentifier))
+                        {
+                            localeIdentifier = parseLocaleIdentifier;
+                            isLocaleOnly = true;
+                        }
+                        else if (TryParseCurrencySymbol(expression, out var parseCurrencySymbol, out var currencyLocaleIdentifier))
+                        {
+                            tokens.Add("\"" + parseCurrencySymbol + "\"");
                             localeIdentifier = currencyLocaleIdentifier;
+                        }
+                    }
+                    else if (!IsLanguageName(expression))
+                    {
+                        isInvalid = true;
                     }
                 }
                 else
@@ -139,30 +227,30 @@ namespace ExcelNumberFormat
                 }
             }
 
-            if (invalidCondition)
-                syntaxError = true;
+            kind = validator.Kind;
+            hasDateParts |= kind == SectionType.Date;
+            var hasPlaceholders = tokens.Exists(Token.IsPlaceholder);
 
-            // A calendar code has an effect only on a date. Without a date, only a text can follow it at the start: "b1@" shows 5 as 5.
-            if (calendar != null && !hasDateParts && !(isCalendarFirst && hasTextPart))
+            // General can not be with a date, a text or a placeholder
+            if (isInvalid || !validator.IsComplete || (hasGeneralPart && (hasDateParts || hasTextPart || hasPlaceholders)))
                 syntaxError = true;
 
             if (syntaxError)
                 return null;
 
-            if (tokens.Count == 0)
+            if (tokens.Count == 0 && !hasLocaleCode && calendar == null)
             {
-                // Empty section between separators ("0;;0"), as opposed to the end of the format
-                return endedWithSeparator ? CreateEmptySection() : null;
-            }
-
-            if (
-                (hasDateParts && (hasGeneralPart || hasTextPart)) ||
-                (hasGeneralPart && (hasDateParts || hasTextPart)) ||
-                (hasTextPart && (hasGeneralPart || hasDateParts)))
-            {
-                // Cannot mix date, general and/or text parts
-                syntaxError = true;
-                return null;
+                // Excel shows a value as General if the section has only a color, a condition or a style of digits
+                if (condition != null || color != null || digitStyle != null)
+                {
+                    hasGeneralPart = true;
+                    tokens.Add("General");
+                }
+                else
+                {
+                    // Empty section between separators ("0;;0"), as opposed to the end of the format
+                    return endedWithSeparator ? CreateEmptySection() : null;
+                }
             }
 
             SectionType type;
@@ -172,8 +260,21 @@ namespace ExcelNumberFormat
             List<string> generalTextDateDuration = null;
             List<string> halfOfDay = null;
 
-            if (hasDateParts && calendar == null && !IsSystemCode(localeIdentifier) && TryParseNumberWithHalfOfDay(tokens, out number, out halfOfDay))
+            if (IsSystemCode(localeIdentifier) && !hasTextPart && !hasDateParts)
             {
+                // The long date or the long time of the system replaces the codes and the text of the section
+                type = SectionType.Date;
+                generalTextDateDuration = new List<string>();
+                minutes = new bool[0];
+            }
+            else if (hasDateParts && kind == SectionType.Number)
+            {
+                if (calendar != null || IsSystemCode(localeIdentifier) || !TryParseNumberWithHalfOfDay(tokens, out number, out halfOfDay))
+                {
+                    syntaxError = true;
+                    return null;
+                }
+
                 type = SectionType.Number;
             }
             else if (hasDateParts)
@@ -189,21 +290,18 @@ namespace ExcelNumberFormat
 
                 ParseMilliseconds(tokens, out generalTextDateDuration);
 
-                if (HasNumberInDate(generalTextDateDuration) || !ClockCodes.TryFindMinutes(generalTextDateDuration, out minutes))
+                if (!ClockCodes.TryFindMinutes(generalTextDateDuration, out minutes))
                 {
                     syntaxError = true;
                     return null;
                 }
             }
-            else if (hasGeneralPart)
+            else if (hasGeneralPart || hasTextPart || calendar != null || !tokens.Exists(IsNumberCode))
             {
-                type = SectionType.General;
-                generalTextDateDuration = tokens;
-            }
-            else if (hasTextPart || !hasPlaceholders)
-            {
-                type = SectionType.Text;
-                generalTextDateDuration = tokens;
+                type = hasGeneralPart ? SectionType.General : SectionType.Text;
+
+                // Commas next to each other are one comma of text. Beside General, each comma is a text (DnaCalc, function general_section).
+                generalTextDateDuration = hasGeneralPart ? GetTextCommas(tokens) : DecimalSection.ResolveCommas(tokens, out _, out _);
             }
             else if (FractionSection.TryParse(tokens, out fraction))
             {
@@ -229,7 +327,7 @@ namespace ExcelNumberFormat
                 return null;
             }
 
-            var digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) : null;
+            var digits = localeIdentifier != null ? DigitSystem.Find(localeIdentifier.DigitSystem) ?? DigitSystem.FindStyle(digitStyle, localeIdentifier) : null;
             return new Section()
             {
                 Type = type,
@@ -242,6 +340,8 @@ namespace ExcelNumberFormat
                 GeneralTextDateDurationParts = generalTextDateDuration,
                 Minutes = minutes,
                 Lcid = localeIdentifier,
+                HasLocaleCode = isLocaleOnly && !IsSystemCode(localeIdentifier),
+                CalendarCode = calendar,
                 Calendar = GetCalendar(localeIdentifier, calendar),
                 Digits = digits,
                 HalfOfDay = halfOfDay == null ? null : new Section()
@@ -254,6 +354,43 @@ namespace ExcelNumberFormat
                     Digits = digits
                 }
             };
+        }
+
+        /// <summary>
+        /// A placeholder, a digit, a decimal separator, a slash or an exponent. Without a date, one of these tokens makes a number of the section.
+        /// </summary>
+        private static bool IsNumberCode(string token)
+        {
+            return Token.IsPlaceholder(token) || Token.IsDigit19(token) || token == "." || token == "/" || Token.IsExponent(token);
+        }
+
+        /// <summary>
+        /// Three capital letters, such as [ENG], [HIJ], [JPN] and [TWN]. Formats of Excel files have them before a locale code: [ENG][$-1004]dddd.
+        /// They have no effect.
+        /// </summary>
+        private static bool IsLanguageName(string expression)
+        {
+            if (expression.Length != 3)
+                return false;
+
+            foreach (var c in expression)
+            {
+                if (c < 'A' || c > 'Z')
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The styles [DBNum1] to [DBNum4]
+        /// </summary>
+        private static bool IsDigitStyle(string expression)
+        {
+            const string prefix = "DBNum";
+            return expression.Length == prefix.Length + 1 &&
+                expression.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                expression[prefix.Length] >= '1' && expression[prefix.Length] <= '4';
         }
 
         /// <summary>
@@ -315,7 +452,7 @@ namespace ExcelNumberFormat
                 {
                     remainder.Add(token);
                 }
-                else if (token.StartsWith("["))
+                else if (token[0] == '[')
                 {
                     // ignore
                 }
@@ -368,20 +505,15 @@ namespace ExcelNumberFormat
             }
         }
 
-        /// <summary>
-        /// Excel does not accept a digit in a date, such as "0 g" or "yyyy1". A digit in quotes and the zeros of .00 are valid.
-        /// Excel also does not accept a decimal point before the first date code, such as ".y".
-        /// </summary>
-        private static bool HasNumberInDate(List<string> tokens)
-        {
-            // A fraction such as .00 is a date code, but not the first one
-            var firstCode = tokens[tokens.FindIndex(token => token == "." || Token.IsDateCode(token))];
-            return firstCode[0] == '.' || tokens.Exists(token => Token.IsPlaceholder(token) || Token.IsDigit19(token));
-        }
-
         private static string ReadToken(Tokenizer reader, out bool syntaxError)
         {
             var offset = reader.Position;
+            if (ReadWeekday(reader))
+            {
+                syntaxError = false;
+                return reader.Position - offset == 3 ? "ddd" : "dddd";
+            }
+
             if (
                 ReadLiteral(reader) ||
                 reader.ReadEnclosed('[', ']') ||
@@ -420,14 +552,32 @@ namespace ExcelNumberFormat
                 return reader.Substring(offset, length);
             }
 
-            syntaxError = reader.Position < reader.Length;
-            return null;
+            // Excel shows each other character as text: "0x" shows 5 as "5x". It does not accept an E without a sign.
+            // It does not accept a quotation mark, a bracket, a backslash, an asterisk or an underscore without its end.
+            syntaxError = reader.HasMore && "EB\"[\\*_".IndexOf((char)reader.Peek()) >= 0;
+            if (syntaxError || !reader.HasMore)
+                return null;
+
+            reader.Advance();
+            return "\\" + reader.Substring(offset, 1);
+        }
+
+        /// <summary>
+        /// Three or more letters "a" are the day of the week: aaa shows the short name and longer codes show the long name.
+        /// </summary>
+        private static bool ReadWeekday(Tokenizer reader)
+        {
+            var letter = reader.Peek();
+            return (letter == 'a' || letter == 'A') && reader.Peek(1) == letter && reader.Peek(2) == letter && reader.ReadOneOrMore(letter);
         }
 
         private static bool ReadLiteral(Tokenizer reader)
         {
             if (reader.Peek() == '\\' || reader.Peek() == '*' || reader.Peek() == '_')
             {
+                if (reader.Peek(1) < 0)
+                    return false;
+
                 reader.Advance(2);
                 return true;
             }
@@ -459,19 +609,16 @@ namespace ExcelNumberFormat
 
                 var conditionPosition = tokenizer.Position;
 
-                if (ReadConditionValue(tokenizer))
+                // Excel reads the longest number after the operator
+                if (ReadConditionValue(tokenizer) &&
+                    TryGetConditionValue(tokenizer.Substring(conditionPosition, tokenizer.Position - conditionPosition), out var value))
                 {
-                    var valueString = tokenizer.Substring(conditionPosition, tokenizer.Position - conditionPosition);
-
-                    if (double.TryParse(valueString, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                    result = new Condition()
                     {
-                        result = new Condition()
-                        {
-                            Operator = op,
-                            Value = value
-                        };
-                        return true;
-                    }
+                        Operator = op,
+                        Value = value
+                    };
+                    return true;
                 }
             }
 
@@ -479,41 +626,99 @@ namespace ExcelNumberFormat
             return false;
         }
 
-        private static bool IsConditionLike(string token)
-        {
-            return token.Length > 0 && (token[0] == '<' || token[0] == '>' || token[0] == '=');
-        }
-
         private static bool ReadConditionValue(Tokenizer tokenizer)
         {
             // NFPartCondNum = [ASCII-HYPHEN-MINUS] NFPartIntNum [INTL-CHAR-DECIMAL-SEP NFPartIntNum] [NFPartExponential NFPartIntNum]
-            tokenizer.ReadString("-");
+            // Excel also accepts a plus sign, and an exponent without a sign
+            tokenizer.ReadOneOf("+-");
+            var hasDigits = ReadDigits(tokenizer);
+            if (tokenizer.ReadString("."))
+                hasDigits |= ReadDigits(tokenizer);
+
+            if (!hasDigits || !tokenizer.ReadString("e", true))
+                return true;
+
+            tokenizer.ReadOneOf("+-");
+            return ReadDigits(tokenizer);
+        }
+
+        /// <summary>
+        /// Converts the number of a condition. Without digits, the value is 0: [>a] is [>0]. Excel uses the first 15 digits of the number.
+        /// It reads a number below the normal range of a double as 0. If the decimal separator is more than 308 places from the first digit,
+        /// Excel does not accept the format: [&gt;9.99e307] and [&gt;1e-309] are valid, and [=1e308] and [&gt;1e-400] are not.
+        /// These results of Excel 16 for Windows are from the function leading_number in the DnaCalc repository.
+        /// </summary>
+        private static bool TryGetConditionValue(string text, out double value)
+        {
+            const int maxPosition = 308;
+            const int maxDigits = 15;
+            const double minNormal = 2.2250738585072014E-308;
+            value = 0;
+            var digits = new StringBuilder();
+            var hasDigit = false;
+            var isAfterPoint = false;
+            var index = 0;
+
+            // The place of the decimal separator after the first digit that is not 0
+            var position = 0;
+            for (; index < text.Length && text[index] != 'e' && text[index] != 'E'; index++)
+            {
+                var c = text[index];
+                isAfterPoint |= c == '.';
+                if (c < '0' || c > '9')
+                    continue;
+
+                hasDigit = true;
+                var isLeadingZero = c == '0' && digits.Length == 0;
+                if (!isLeadingZero)
+                    digits.Append(c);
+
+                if (isAfterPoint && isLeadingZero)
+                    position--;
+                else if (!isAfterPoint && !isLeadingZero)
+                    position++;
+            }
+
+            if (!hasDigit)
+                return true;
+
+            if (index < text.Length)
+            {
+                // A larger exponent than an int is also out of the range
+                if (!int.TryParse(text.Substring(index + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exponent) ||
+                    Math.Abs((long)position + exponent) > maxPosition)
+                {
+                    return false;
+                }
+
+                position += exponent;
+            }
+            else if (Math.Abs(position) > maxPosition)
+            {
+                return false;
+            }
+
+            if (digits.Length == 0)
+                return true;
+
+            var count = Math.Min(digits.Length, maxDigits);
+            value = double.Parse("0." + digits.ToString(0, count) + "E" + position.ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+            if (value < minNormal)
+                value = 0;
+            else if (text[0] == '-')
+                value = -value;
+
+            return true;
+        }
+
+        private static bool ReadDigits(Tokenizer tokenizer)
+        {
+            var start = tokenizer.Position;
             while (tokenizer.ReadOneOf("0123456789"))
             {
             }
 
-            if (tokenizer.ReadString("."))
-            {
-                while (tokenizer.ReadOneOf("0123456789"))
-                {
-                }
-            }
-
-            if (tokenizer.ReadString("e+", true) || tokenizer.ReadString("e-", true))
-            {
-                if (tokenizer.ReadOneOf("0123456789"))
-                {
-                    while (tokenizer.ReadOneOf("0123456789"))
-                    {
-                    }
-                }
-                else
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return tokenizer.Position > start;
         }
 
         private static bool TryParseColor(string token, out NumberFormatColor color)
@@ -526,7 +731,7 @@ namespace ExcelNumberFormat
         {
             lcid = null;
             if (string.IsNullOrEmpty(token)
-                || !token.StartsWith("$"))
+                || token[0] != '$')
             {
                 currencySymbol = null;
                 return false;
@@ -536,7 +741,7 @@ namespace ExcelNumberFormat
             {
                 currencySymbol = token.Substring(1, token.IndexOf('-') - 1);
                 var localeStr = token.Substring(token.IndexOf('-') + 1);
-                if (int.TryParse(localeStr, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var localeId))
+                if (WindowsLanguageCodeIdentifier.TryParseLocaleId(localeStr, out var localeId))
                 {
                     if (localeId != 0)
                         lcid = new WindowsLanguageCodeIdentifier { LocaleId = localeId, LocaleName = WindowsLanguageCodeIdentifier.ParseLocaleName(localeStr) };
@@ -557,14 +762,14 @@ namespace ExcelNumberFormat
         private static bool TryParseLocaleIdentifier(string token, out WindowsLanguageCodeIdentifier lcid)
         {
             if (string.IsNullOrEmpty(token)
-                || !token.StartsWith("$-"))
+                || !token.StartsWith("$-", StringComparison.Ordinal))
             {
                 lcid = null;
                 return false;
             }
 
             var localeStr = token.Substring(2);
-            if (!int.TryParse(localeStr, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int localeId))
+            if (!WindowsLanguageCodeIdentifier.TryParseLocaleId(localeStr, out var localeId))
             {
                 // A language tag such as [$-de-DE]
                 var localeName = WindowsLanguageCodeIdentifier.ParseLocaleName(localeStr);

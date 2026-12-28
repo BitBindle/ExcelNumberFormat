@@ -47,6 +47,21 @@ namespace ExcelNumberFormat
         public int Calendar { get; set; }
 
         /// <summary>
+        /// The section has a locale code without a currency symbol, such as [$-409]. It is not a code of the system, such as [$-F800].
+        /// </summary>
+        public bool HasLocaleCode { get; set; }
+
+        /// <summary>
+        /// Excel shows no number with this third section. The second section then shows each number that does not meet the first condition.
+        /// </summary>
+        public bool IsSkipped { get; set; }
+
+        /// <summary>
+        /// The code B1 or B2, or null.
+        /// </summary>
+        public string CalendarCode { get; set; }
+
+        /// <summary>
         /// The digits of the locale code, or null for the digits 0 to 9.
         /// </summary>
         public DigitSystem Digits { get; set; }
