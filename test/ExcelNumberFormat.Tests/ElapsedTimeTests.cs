@@ -97,8 +97,10 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestDateSeparatorInAnElapsedTime()
         {
-            // The separator is that of the culture, as in a date. The text is not verified with Excel.
-            Assert.AreEqual("75 3.1.1900", new NumberFormat("[h] d/m/yyyy").Format(3.14159, new CultureInfo("de-DE")));
+            // The separator is that of the culture, as in a date. The first m after [h] is a minute, also after a day.
+            // The rule is from the function clock_letters of the DnaCalc repository. The texts are not verified with Excel.
+            Assert.AreEqual("75 3/23/1900", Format(3.14159, "[h] d/m/yyyy"));
+            Assert.AreEqual("75 3.23.1900", new NumberFormat("[h] d/m/yyyy").Format(3.14159, new CultureInfo("de-DE")));
 
             // Commas next to each other show one comma, as in a date. Excel 16 for Windows shows 60 with "[ss],,s" as 5184000,5184000.
             Assert.AreEqual("5184000,5184000", Format(60, "[ss],,s"));

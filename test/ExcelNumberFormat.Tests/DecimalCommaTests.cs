@@ -70,7 +70,8 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("1234.50", Format(1234.5, "0.,00"));
         }
 
-        // Excel 16 for Windows gives these results of =TEXT(1234567, format). The computer has the thousand separator ’.
+        // The rule is from the function resolve_commas of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
+        // Excel 16 for Windows gives the same texts on a computer with the thousand separator ’. The comma is only a text there.
         [TestCase("0\\x,0", "123456x,7")]
         [TestCase("0\\x,", "1234567x,")]
         public void TestCommaAfterATextIsText(string format, string expected)

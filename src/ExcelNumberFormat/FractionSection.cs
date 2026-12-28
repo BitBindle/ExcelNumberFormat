@@ -83,39 +83,84 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Excel does not accept a second fraction, an exponent, or a decimal separator in the digits of the fraction.
-        /// A decimal separator is text if a text is between it and the digits.
+        /// The rules are from the function fraction_layout of the DnaCalc repository.
         /// </summary>
         static bool IsValid(List<string> tokens, int slash)
         {
-            if (tokens.LastIndexOf("/") != slash || tokens.Exists(Token.IsExponent))
+            if (tokens.LastIndexOf("/") != slash || tokens.Exists(Token.IsExponent) || !IsValidNumerator(tokens, slash))
                 return false;
 
-            var isAfterPoint = false;
-            for (var i = 0; i < slash; i++)
-            {
-                if (tokens[i] == ".")
-                    isAfterPoint = true;
-                else if (Token.IsPlaceholder(tokens[i]) && isAfterPoint)
-                    return false;
-                else if (!Token.IsDigit19(tokens[i]))
-                    isAfterPoint = false;
-            }
-
-            // The decimal separator can also not be directly after the denominator
+            // The decimal separator can not be before the first digits of the denominator or directly after them
             var hasDigit = false;
             for (var i = slash + 1; i < tokens.Count; i++)
             {
                 if (tokens[i] == ".")
                     return false;
 
-                var isDigit = Token.IsPlaceholder(tokens[i]) || Token.IsDigit19(tokens[i]);
-                if (hasDigit && !isDigit)
+                var isDigit = IsPlaceholderOrDigit(tokens[i]);
+                if (hasDigit && !isDigit && tokens[i] != ",")
                     break;
 
                 hasDigit |= isDigit;
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// After the decimal separator, a placeholder is valid only in digits that follow a text, and only once.
+        /// A percent sign is not a text. A comma after a digit or after the decimal separator is also not a text.
+        /// </summary>
+        static bool IsValidNumerator(List<string> tokens, int slash)
+        {
+            var point = tokens.IndexOf(".");
+            if (point < 0)
+                return true;
+
+            var isAfterText = false;
+            var hasText = false;
+            var hasPlaceholder = false;
+            var isCommaText = false;
+            for (var i = point + 1; i < slash; i++)
+            {
+                var token = tokens[i];
+                if (IsPlaceholderOrDigit(token))
+                {
+                    if (isAfterText && hasPlaceholder)
+                        return false;
+
+                    hasText |= isAfterText;
+                    isAfterText = false;
+                    isCommaText = false;
+                    if (Token.IsPlaceholder(token))
+                    {
+                        if (!hasText)
+                            return false;
+
+                        hasPlaceholder = true;
+                    }
+                }
+                else if (token == ".")
+                {
+                    isCommaText = false;
+                }
+                else if (token == "%")
+                {
+                    isCommaText = true;
+                }
+                else if (token[0] != '*' && (token != "," || isCommaText))
+                {
+                    isAfterText = true;
+                    isCommaText = true;
+                }
+            }
+
+            return true;
+        }
+
+        static bool IsPlaceholderOrDigit(string token)
+        {
+            return Token.IsPlaceholder(token) || Token.IsDigit19(token);
         }
 
         static void GetNumerator(List<string> tokens, out List<string> integerPart, out List<string> integerSuffix, out List<string> numeratorPart)

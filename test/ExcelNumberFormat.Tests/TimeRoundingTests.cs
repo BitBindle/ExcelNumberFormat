@@ -85,10 +85,14 @@ namespace ExcelNumberFormat.Tests
         }
 
         [TestMethod]
-        public void TestLongSystemDateDoesNotRound()
+        public void TestLongSystemDateRounds()
         {
-            // No Excel result is known for this value
-            Test(44995.99999999, "[$-F800]dddd, mmmm dd, yyyy", "Friday, 10 March 2023");
+            // The rule is from the DnaCalc repository: the long date rounds as the other dates. No Excel result is known for this value.
+            Test(44995.99999999, "[$-F800]dddd, mmmm dd, yyyy", "Saturday, 11 March 2023");
+            Test(44995.99999, "[$-F800]dddd, mmmm dd, yyyy", "Friday, 10 March 2023");
+
+            // The fraction of the section has no effect
+            Test(44995.999998, "[$-F800]ss.000", "Saturday, 11 March 2023");
         }
 
         [TestMethod]

@@ -5,7 +5,7 @@ namespace ExcelNumberFormat
 {
     /// <summary>
     /// Finds the hours, minutes and seconds in the codes of a date or an elapsed time.
-    /// The rules are from recorded results of Excel 16 for Windows.
+    /// The rules are from recorded results of Excel 16 for Windows, except the rule for the fraction of a second in FindMinutesOfDate.
     /// </summary>
     internal static class ClockCodes
     {
@@ -23,7 +23,7 @@ namespace ExcelNumberFormat
         {
             minutes = new bool[tokens.Count];
             var elapsedIndex = tokens.FindIndex(Token.IsDurationPart);
-            FindMinutes(tokens, 0, elapsedIndex < 0 ? tokens.Count : elapsedIndex, minutes);
+            FindMinutesOfDate(tokens, elapsedIndex < 0 ? tokens.Count : elapsedIndex, minutes);
             if (elapsedIndex < 0)
                 return true;
 
@@ -35,65 +35,76 @@ namespace ExcelNumberFormat
                     return false;
             }
 
-            for (var i = elapsedIndex + 1; i < tokens.Count; i++)
+            // From the brackets on, the next m or mm is a minute. An hour makes one more m or mm a minute.
+            var isMinuteNext = true;
+            for (var i = elapsedIndex; i < tokens.Count; i++)
             {
-                if (Token.IsDurationPart(tokens[i]) || Token.IsAmPm(tokens[i]))
+                var token = tokens[i];
+                if (i > elapsedIndex && (Token.IsDurationPart(token) || Token.IsAmPm(token)))
                     return false;
+
+                var letter = GetLetter(token);
+                if (letter == Hour)
+                {
+                    isMinuteNext = true;
+                }
+                else if (isMinuteNext && (i == elapsedIndex ? letter == Minute : IsShortMonthOrMinute(token)))
+                {
+                    minutes[i] = true;
+                    isMinuteNext = false;
+                }
             }
 
-            FindMinutes(tokens, elapsedIndex, tokens.Count, minutes);
             return true;
         }
 
         /// <summary>
-        /// Finds the minutes before or from the code in brackets. An m or mm is a minute directly after an hour or directly before a second.
-        /// It is also a minute directly after a second, if the codes since the last hour have no minute: "hh:mm:ss m" shows the month at the end.
-        /// From the code in brackets on, a minute also makes the next m before a second the month: Excel shows 3.14159 with "[m] m:ss" as 4523 1:53.
-        /// The fraction of a second counts as a second only directly after an m. mmm and longer codes are always the month.
+        /// An hour makes the next m or mm a minute. A second or a fraction of a second makes the m or mm directly before it a minute,
+        /// else the next one. Date codes and AM/PM between them have no effect: "h d m" shows the minute.
+        /// mmm and longer codes are always the month.
+        /// One rule has no result of Excel: a fraction directly after a second belongs to this second, so "hh:mm:ss.000 dd/mm/yyyy" shows the month.
+        /// The DnaCalc repository has another rule there: its fraction makes the next m or mm a minute.
         /// </summary>
-        private static void FindMinutes(List<string> tokens, int start, int end, bool[] minutes)
+        private static void FindMinutesOfDate(List<string> tokens, int count, bool[] minutes)
         {
-            var hasMinute = false;
-            var isElapsed = false;
-            var previous = None;
-            for (var i = start; i < end; i++)
+            var isMinuteNext = false;
+            var previous = -1;
+            for (var i = 0; i < count; i++)
             {
                 var token = tokens[i];
-                if (!Token.IsDatePart(token))
+                if (!Token.IsDateCode(token))
                     continue;
 
                 var letter = GetLetter(token);
-                if (Token.IsDurationPart(token))
-                {
-                    isElapsed = true;
-                    minutes[i] = letter == Minute;
-                }
-                else if (letter == Minute && token.Length <= 2)
-                {
-                    minutes[i] = previous == Hour || (previous == Second && !hasMinute) ||
-                        (!(isElapsed && hasMinute) && IsBeforeSecond(tokens, i + 1, end));
-                }
-
                 if (letter == Hour)
-                    hasMinute = false;
-                else if (minutes[i])
-                    hasMinute = true;
+                {
+                    isMinuteNext = true;
+                }
+                else if (letter == Second)
+                {
+                    if (previous >= 0 && IsShortMonthOrMinute(tokens[previous]))
+                        minutes[previous] = true;
+                    else if (!IsFractionOfSecondBefore(tokens, i))
+                        isMinuteNext = true;
+                }
+                else if (isMinuteNext && IsShortMonthOrMinute(token))
+                {
+                    minutes[i] = true;
+                    isMinuteNext = false;
+                }
 
-                previous = letter;
+                previous = i;
             }
         }
 
-        private static bool IsBeforeSecond(List<string> tokens, int start, int end)
+        private static bool IsFractionOfSecondBefore(List<string> tokens, int index)
         {
-            for (var i = start; i < end; i++)
-            {
-                if (GetLetter(tokens[i]) == Second)
-                    return true;
-                if (Token.IsDatePart(tokens[i]))
-                    return false;
-            }
+            return index > 0 && Token.IsSubSecond(tokens[index]) && !Token.IsSubSecond(tokens[index - 1]) && GetLetter(tokens[index - 1]) == Second;
+        }
 
-            return false;
+        private static bool IsShortMonthOrMinute(string token)
+        {
+            return token.Length <= 2 && GetLetter(token) == Minute;
         }
 
         /// <summary>

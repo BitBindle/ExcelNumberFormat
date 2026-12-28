@@ -68,9 +68,9 @@ namespace ExcelNumberFormat
                     ThrowIfNegative(value);
 
                     // Excel also rounds a date without a time: 0.999995 days after 2025-12-31 shows as 2026-01-01.
-                    // No Excel result is known for the long date of the system, so its value does not round.
+                    // The long date of the system rounds in the same way. The codes of its section have no effect, so it has no fraction.
                     var isLongSystemDate = node.Lcid != null && node.Lcid.IsLongSystemDate;
-                    var dateValue = isLongSystemDate ? value : RoundSubSeconds(value, GetFractionDigits(node.GeneralTextDateDurationParts));
+                    var dateValue = RoundSubSeconds(value, isLongSystemDate ? 0 : GetFractionDigits(node.GeneralTextDateDurationParts));
                     if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
                     {
                         if (isLongSystemDate)

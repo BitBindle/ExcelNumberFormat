@@ -24,10 +24,11 @@ namespace ExcelNumberFormat.Tests
         [TestCase(Date, "b", "66")]
         [TestCase(Date, "bb", "66")]
         [TestCase(Date, "bbbb", "2566")]
-        [TestCase(Date, "bbb", "2566")] // DnaCalc
+        [TestCase(Date, "bbb", "2566")] // DnaCalc has the result 2467 for 8843
+        [TestCase(8843, "bbb", "2467")] // DnaCalc, file mod.rs
         [TestCase(46000, "[$-41E]b2bbbb", "2025")]
-        [TestCase(Date, "[$-41E]b1bbbb", "2023")] // DnaCalc
-        [TestCase(Date, "[$-9999]b.00", "23.00")] // DnaCalc
+        [TestCase(Date, "[$-41E]B1bbbb", "2023")] // DnaCalc, file f2_text.rs
+        [TestCase(Date, "[$-9999]b.00", "23.00")] // DnaCalc, file f2_text.rs
         [TestCase(Date, "[$-1070409]bbbb", "2566")] // DnaCalc: the Thai calendar has its own 543 years
         [TestCase(Date, "[$-160409]bbbb", "1401")] // the year of the Persian calendar, as for e
         [TestCase(2958465, "bbbb b", "10542 54")] // DnaCalc: the third and the fourth digit
@@ -63,45 +64,61 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(expected, Format(value, format));
         }
 
+        // The comment of the function classify_minute_tokens in the file datetime.rs of the DnaCalc repository has the results
+        // of Excel 16.0.20625 of 2026-12-18 for these formats. It tells if m is the month or the minute.
+        // 46371.875 is 2026-12-15 21:00. "21:Dec:00", "5.6" and "1900.6 05" are the texts of Excel.
         [TestCase(0.004, "m.0", "5.6")]
-        [TestCase(0.004, "m", "1")]
-        public void TestMinuteBeforeAFractionOfASecond(double value, string format, string expected)
+        [TestCase(0.004, "yyyy.0 mm", "1900.6 05")]
+        [TestCase(46371.875, "h:mmm:ss", "21:Dec:00")]
+        [TestCase(46371.875, "h d m", "21 15 0")]
+        [TestCase(46371.875, "h AM/PM m", "9 PM 0")]
+        [TestCase(46371.875, "m h", "12 21")]
+        [TestCase(46371.875, "m AM/PM", "12 PM")]
+        [TestCase(46371.875, "m d s", "12 15 0")]
+        [TestCase(46371.875, "s d m", "0 15 0")]
+        [TestCase(46371.875, "h m s m", "21 0 0 12")]
+        [TestCase(46371.875, "hh:mm:ss m", "21:00:00 12")]
+        [TestCase(46371.875, "h mmm m", "21 Dec 0")]
+        public void TestMinuteOrMonth(double value, string format, string expected)
         {
             Assert.AreEqual(expected, Format(value, format));
         }
 
-        // 46371.875 is 2026-12-15 21:00. The month stays the month if another code is between it and the hour,
-        // or if the seconds have a minute before them. These texts are not verified with Excel.
-        [TestCase("hh:mm:ss.000 dd/mm/yyyy", "21:00:00.000 15/12/2026")]
-        [TestCase("hh:mm:ss.000 mm/dd/yyyy", "21:00:00.000 12/15/2026")]
+        // Excel 16 for Windows gives this result of =TEXT(value, format)
+        [TestCase(0.004, "m", "1")]
+        public void TestMonthWithoutATime(double value, string format, string expected)
+        {
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
+        // These texts follow from the results of TestMinuteOrMonth
         [TestCase("hh:mm:ss dd/mm/yyyy", "21:00:00 15/12/2026")]
         [TestCase("hh:mm:ss mm/dd/yyyy", "21:00:00 12/15/2026")]
-        [TestCase("h d/m/yyyy", "21 15/12/2026")]
+        [TestCase("dd/mm/yyyy hh:mm:ss.000", "15/12/2026 21:00:00.000")]
         [TestCase("h:mm d/m", "21:00 15/12")]
-        [TestCase("h d m", "21 15 12")]
-        [TestCase("s d m", "0 15 12")]
-        [TestCase("m d s", "12 15 0")]
-        [TestCase("h mmm m", "21 Dec 12")]
-        [TestCase("m h", "12 21")]
-        [TestCase("yyyy.0 mm", "2026.0 12")]
-        public void TestMonthNextToTimeCodes(string format, string expected)
+        [TestCase("h d/m/yyyy", "21 15/0/2026")]
+        [TestCase("ss mm", "00 00")]
+        [TestCase("ss.0 mm", "00.0 00")]
+        public void TestMinuteOrMonthNextToADate(string format, string expected)
         {
             Assert.AreEqual(expected, Format(46371.875, format));
         }
 
-        [Test]
-        public void TestMinuteDirectlyAfterASecond()
+        // The fraction belongs to the second before it, so the month stays the month. No Excel result is known for these formats.
+        // The DnaCalc repository has another rule: its fraction makes the next m or mm a minute.
+        [TestCase("hh:mm:ss.000 dd/mm/yyyy", "21:00:00.000 15/12/2026")]
+        [TestCase("hh:mm:ss.000 mm/dd/yyyy", "21:00:00.000 12/15/2026")]
+        [TestCase("mm:ss.0 d/m", "00:00.0 15/12")]
+        public void TestMonthAfterTheFractionOfASecond(string format, string expected)
         {
-            // Excel 16 for Windows gives #VALUE! for "ss mm [mm]" and accepts "ss:[mm]", so the mm after ss is a minute.
-            // The source is the file fb1-TEXT.json of the DnaCalc repository. No Excel result is known for a format without brackets.
-            Assert.AreEqual("30 05", Format(new DateTime(2026, 12, 15, 21, 5, 30), "ss mm"));
+            Assert.AreEqual(expected, Format(46371.875, format));
         }
 
         [Test]
         public void TestDatePartsOfMinuteOrMonth()
         {
             Assert.AreEqual(DateTimeParts.Minute | DateTimeParts.Second, new NumberFormat("m.0").DateTimeParts);
-            Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Day | DateTimeParts.Month, new NumberFormat("h d m").DateTimeParts);
+            Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Day | DateTimeParts.Minute, new NumberFormat("h d m").DateTimeParts);
         }
 
         [TestCase("0 g")]

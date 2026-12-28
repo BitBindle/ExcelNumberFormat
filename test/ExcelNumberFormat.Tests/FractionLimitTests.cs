@@ -76,8 +76,8 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestCommaAfterATextInTheIntegerPart()
         {
-            // The comma has the rule of a number: Excel 16 for Windows shows 1234567 with "0\\x,0" as 123456x,7.
-            // The texts with a fraction are not verified with Excel.
+            // The comma has the rule of a number, from the function resolve_commas of the DnaCalc repository.
+            // The texts are not verified with Excel.
             Assert.AreEqual("123456x,7 1/2", Format(1234567.5, "0\\x,0 ?/?"));
             Assert.AreEqual("1234567x, 1/2", Format(1234567.5, "0\\x, ?/?"));
             Assert.AreEqual("1234567 1/2", Format(1234567.5, "0, ?/?"));
@@ -100,8 +100,32 @@ namespace ExcelNumberFormat.Tests
             // The rule is from the function fraction_layout of the DnaCalc repository
             Assert.IsTrue(new NumberFormat("0.\\a0/0").IsValid);
             Assert.IsTrue(new NumberFormat("0/0\\a.").IsValid);
-            Assert.IsFalse(new NumberFormat("0/0.").IsValid);
-            Assert.IsFalse(new NumberFormat("0/\\a.0").IsValid);
+        }
+
+        // DnaCalc has "0/0.", "./a.0" and ".0/0" in a list of codes that Excel does not accept.
+        // The other formats follow from the function fraction_layout: only a text after the point starts new digits.
+        [TestCase("0/0.")]
+        [TestCase("./\\a.0")]
+        [TestCase(".0/0")]
+        [TestCase("0/\\a.0")]
+        [TestCase("0/0,.")]
+        [TestCase("0.,0/0")]
+        [TestCase("0.%0/0")]
+        [TestCase("0.1,0/0")]
+        [TestCase("0.*x0/0")]
+        [TestCase("0.\\a0\\b0/0")]
+        public void TestPointInTheDigitsOfAFractionIsInvalid(string format)
+        {
+            Assert.IsFalse(new NumberFormat(format).IsValid);
+        }
+
+        // The function fraction_layout reads a comma after a text or a percent sign as a text
+        [TestCase("0.%,0/0")]
+        [TestCase("0.\\a,0/0")]
+        [TestCase("0.\\a0.0/0")]
+        public void TestTextAfterThePointOfAFraction(string format)
+        {
+            Assert.IsTrue(new NumberFormat(format).IsValid);
         }
     }
 }
