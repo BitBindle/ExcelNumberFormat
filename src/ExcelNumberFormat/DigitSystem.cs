@@ -40,10 +40,18 @@ namespace ExcelNumberFormat
         private const string Chinese = "○一二三四五六七八九"; // 30
         private const string ChineseLegal = "零壹贰叁肆伍陆柒捌玖"; // 31
 
+        // The digits from 33 on are from the function from_locale in the DnaCalc repository.
+        // The characters for ten and more of the systems 29, 32, 35 and 38 are from the same function.
+        // Excel results exist for 34 and 39.
+        private const string TraditionalChineseLegal = "零壹貳參肆伍陸柒捌玖"; // 34
+        private const string KoreanChinese = "０一二三四五六七八九"; // 36
+        private const string KoreanLegal = "零壹貳參四伍六七八九"; // 37
+        private const string Korean = "영일이삼사오육칠팔구"; // 39
+
         private readonly string digits;
 
         /// <summary>
-        /// The characters for ten, hundred, thousand, ten thousand and hundred million, or null.
+        /// The characters for ten, hundred, thousand, ten thousand, hundred million and trillion, or null.
         /// A digit system with these characters shows the day 23 as 二十三, not as 二三.
         /// </summary>
         private readonly string units;
@@ -59,17 +67,23 @@ namespace ExcelNumberFormat
         private readonly bool hasOneBeforeTenInDate;
 
         /// <summary>
+        /// The digit system shows a number in a date code digit by digit, also if it has a character for ten.
+        /// </summary>
+        private readonly bool isDateDigitByDigit;
+
+        /// <summary>
         /// The digit system shows one zero for the zeros between two other digits: 101 is 一百○一, not 一百一.
         /// </summary>
         private readonly bool hasZeroInside;
 
-        private DigitSystem(string digits, string units = null, bool hasOneBeforeUnit = false, bool hasOneBeforeTenInDate = false, bool hasZeroInside = false)
+        private DigitSystem(string digits, string units = null, bool hasOneBeforeUnit = false, bool hasOneBeforeTenInDate = false, bool hasZeroInside = false, bool isDateDigitByDigit = false)
         {
             this.digits = digits;
             this.units = units;
             this.hasOneBeforeUnit = hasOneBeforeUnit;
             this.hasOneBeforeTenInDate = hasOneBeforeTenInDate;
             this.hasZeroInside = hasZeroInside;
+            this.isDateDigitByDigit = isDateDigitByDigit;
         }
 
         /// <summary>
@@ -80,15 +94,30 @@ namespace ExcelNumberFormat
             switch (number)
             {
                 case 27:
-                    return new DigitSystem(Japanese, "十百千万億");
+                    return new DigitSystem(Japanese, "十百千万億兆");
                 case 28:
-                    return new DigitSystem(JapaneseLegal, "拾百阡萬億", true, true);
+                    return new DigitSystem(JapaneseLegal, "拾百阡萬億兆", true, true);
                 case 29:
-                    return new DigitSystem(FullWidth);
+                case 38:
+                    return new DigitSystem(FullWidth, "十百千万億兆", isDateDigitByDigit: true);
+                case 32:
+                    return new DigitSystem(FullWidth, "十百千万亿兆", true, hasZeroInside: true, isDateDigitByDigit: true);
+                case 35:
+                    return new DigitSystem(FullWidth, "十百千萬億兆", true, hasZeroInside: true, isDateDigitByDigit: true);
                 case 30:
-                    return new DigitSystem(Chinese, "十百千万亿", true, false, true);
+                    return new DigitSystem(Chinese, "十百千万亿兆", true, false, true);
                 case 31:
-                    return new DigitSystem(ChineseLegal, "拾佰仟万亿", true, true, true);
+                    return new DigitSystem(ChineseLegal, "拾佰仟万亿兆", true, true, true);
+                case 33:
+                    return new DigitSystem(Chinese, "十百千萬億兆", true, false, true);
+                case 34:
+                    return new DigitSystem(TraditionalChineseLegal, "拾佰仟萬億兆", true, true, true);
+                case 36:
+                    return new DigitSystem(KoreanChinese, "十百千万億兆", true);
+                case 37:
+                    return new DigitSystem(KoreanLegal, "拾百阡萬億兆", true, true);
+                case 39:
+                    return new DigitSystem(Korean, "십백천만억조", true);
             }
 
             if (number >= Zeros.Length || Zeros[number] == '\0')
@@ -103,6 +132,48 @@ namespace ExcelNumberFormat
                 digits[0] = '0';
 
             return new DigitSystem(new string(digits));
+        }
+
+        /// <summary>
+        /// Returns the digit system of a style from DBNum1 to DBNum3 with the language of a locale id.
+        /// Returns null for the digits 0 to 9.
+        /// Excel shows other digits only for Japanese, Korean and Chinese locale ids. The rules are those of the function digit_numbering in the DnaCalc repository.
+        /// </summary>
+        /// <param name="style">The style, or null.</param>
+        /// <param name="localeIdentifier">The locale id or the language tag.</param>
+        public static DigitSystem FindStyle(string style, WindowsLanguageCodeIdentifier localeIdentifier)
+        {
+            if (style == null || style[style.Length - 1] == '4')
+                return null;
+
+            int first;
+            switch (localeIdentifier.EastAsianLocaleId)
+            {
+                case 0x0011:
+                case 0x0411:
+                    first = 27;
+                    break;
+                case 0x0004:
+                case 0x0804:
+                case 0x1004:
+                case 0x7804:
+                    first = 30;
+                    break;
+                case 0x0404:
+                case 0x0C04:
+                case 0x1404:
+                case 0x7C04:
+                    first = 33;
+                    break;
+                case 0x0012:
+                case 0x0412:
+                    first = 36;
+                    break;
+                default:
+                    return null;
+            }
+
+            return Find(first + style[style.Length - 1] - '1');
         }
 
         /// <summary>
@@ -123,7 +194,7 @@ namespace ExcelNumberFormat
         /// </summary>
         public void ReplaceDatePart(StringBuilder text, int start)
         {
-            if (units != null && FindNumber(text, start, out var first, out var length) && length == 2 && text[first] != '0')
+            if (units != null && !isDateDigitByDigit && FindNumber(text, start, out var first, out var length) && length == 2 && text[first] != '0')
                 ReplaceNumber(text, first, length, hasOneBeforeTenInDate);
 
             Replace(text, start);
@@ -168,14 +239,23 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Writes a number of at most 12 digits with the characters. A General number has at most 11 digits, and the seconds of the largest TimeSpan have 12.
+        /// Writes a number with the characters. Excel shows the trillions of a number with more than 16 digits digit by digit: 86400兆.
         /// </summary>
         private void ReplaceNumber(StringBuilder text, int first, int length, bool hasOne)
         {
             var number = new StringBuilder();
             var isZeroSkipped = false;
             var isGroupEmpty = true;
-            for (var i = 0; i < length; i++)
+            var i = 0;
+            if (length > 16)
+            {
+                for (; i < length - 12; i++)
+                    number.Append(digits[text[first + i] - '0']);
+
+                number.Append(units[5]);
+            }
+
+            for (; i < length; i++)
             {
                 var digit = text[first + i] - '0';
                 var power = length - 1 - i;

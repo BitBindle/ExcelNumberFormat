@@ -126,8 +126,8 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("", Format(Date, "[$-10409]ggg"));
             Assert.AreEqual("", Format(Date, "[$-90409]ggg"));
 
-            // Without a calendar, the era is that of the culture. This text is not verified with Excel.
-            Assert.AreEqual("A.D.", Format(Date, "ggg"));
+            // Without a calendar, only Japanese has an era. Excel 16 for Windows shows 46000.75 with "gg/mm/aaaa" as /12/Tuesday.
+            Assert.AreEqual("", Format(Date, "ggg"));
         }
 
         [Test]

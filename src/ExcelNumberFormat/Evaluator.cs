@@ -6,11 +6,19 @@ namespace ExcelNumberFormat
 {
     internal static class Evaluator
     {
-        private static readonly Section GeneralSection = new Section()
+        private static readonly Section GeneralSection = CreateGeneralSection(false);
+
+        private static readonly Section GeneralSectionWithoutSign = CreateGeneralSection(true);
+
+        private static Section CreateGeneralSection(bool hidesSign)
         {
-            Type = SectionType.General,
-            GeneralTextDateDurationParts = new List<string> { "General" }
-        };
+            return new Section()
+            {
+                Type = SectionType.General,
+                GeneralTextDateDurationParts = new List<string> { "General" },
+                HidesSign = hidesSign
+            };
+        }
 
         public static Section GetSection(List<Section> sections, object value)
         {
@@ -76,7 +84,36 @@ namespace ExcelNumberFormat
         private static int GetNumericSectionCount(List<Section> sections)
         {
             var count = sections.Count;
+            if (count > 2 && sections[2].IsSkipped)
+                return 2;
+
             return count > 0 && IsTextSectionWithPlaceholder(sections[count - 1]) ? count - 1 : count;
+        }
+
+        /// <summary>
+        /// Finds a third section that Excel does not use. Such a section shows only a date and has a locale code.
+        /// The first section has a condition and does not show only a date, and the second section has no condition.
+        /// Excel shows 7295.92 with "[>40000]0;\"n\";[$-409]mm" as n.
+        /// The rule is that of the function passes_over_a_dated_third in the DnaCalc repository.
+        /// </summary>
+        public static void SetIsSkipped(List<Section> sections)
+        {
+            if (sections.Count < 3 || sections[0].Condition == null || sections[1].Condition != null || !sections[2].HasLocaleCode)
+                return;
+
+            var isNumberOrDate = sections[0].Type != SectionType.General && sections[0].Type != SectionType.Text;
+            sections[2].IsSkipped = isNumberOrDate && !ShowsOnlyDate(sections[0]) && ShowsOnlyDate(sections[2]);
+        }
+
+        private static bool ShowsOnlyDate(Section section)
+        {
+            // AM/PM is a part of the time
+            const DateTimeParts time = DateTimeParts.Hour | DateTimeParts.Minute | DateTimeParts.Second;
+            var tokens = section.GeneralTextDateDurationParts;
+            if (section.Type != SectionType.Date || tokens.Exists(Token.IsAmPm) || !tokens.Exists(Token.IsDateCode))
+                return false;
+
+            return (Formatter.GetDateTimeParts(section) & time) == DateTimeParts.None;
         }
 
         /// <summary>
@@ -114,6 +151,11 @@ namespace ExcelNumberFormat
             if (count == 0)
                 return GeneralSection;
 
+            // The comparison with 0 ignores the low 48 bits, so a positive number below 2^-1026 is 0.
+            // The rule is from recorded results in the DnaCalc repository.
+            if (value > 0 && BitConverter.DoubleToInt64Bits(value) >> 48 == 0)
+                value = 0;
+
             var section0 = sections[0];
 
             if (section0.Condition != null)
@@ -128,9 +170,14 @@ namespace ExcelNumberFormat
                 return section0;
             }
 
+            // The number does not meet the only condition. Excel shows 3 with "[>5]0" as General, but it shows no number with "[>5]0;@".
+            // The rules are those of the function for_number in the DnaCalc repository.
             if (count < 2)
             {
-                return null;
+                if (sections.Count > 1)
+                    return null;
+
+                return section0.Condition.HidesSignOfNextSection() ? GeneralSectionWithoutSign : GeneralSection;
             }
 
             var section1 = sections[1];

@@ -136,7 +136,7 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(" 1448", Format(Date, "[$-060409]ggg yyyy", en));
             Assert.AreEqual(" 1448", Format(Date, "B2g yyyy", en));
             Assert.AreEqual("1448", Format(Date, "B2e", en));
-            Assert.AreEqual("AD 2026", Format(Date, "ggg yyyy", en));
+            Assert.AreEqual(" 2026", Format(Date, "ggg yyyy", en));
         }
 
         [TestMethod]
@@ -205,11 +205,11 @@ namespace ExcelNumberFormat.Tests
         [TestMethod]
         public void TestCalendarCodeWithoutDate()
         {
-            // As before the calendar codes, a section without a date code is not valid
+            // A digit after the calendar code and a calendar code after another code are not valid
             Assert.IsFalse(new NumberFormat("B20.00").IsValid);
             Assert.IsFalse(new NumberFormat("0B1").IsValid);
             Assert.IsFalse(new NumberFormat("@B2").IsValid);
-            Assert.IsFalse(new NumberFormat("B2").IsValid);
+            Assert.AreEqual("", new NumberFormat("B2").Format(5, CultureInfo.InvariantCulture));
         }
 
         [TestMethod]

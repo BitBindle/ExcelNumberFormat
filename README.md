@@ -69,25 +69,30 @@ A locale code can also select these calendars and digits. The names, the dates a
 - Excel repeats its tables, and the library does the same. Lunar dates from 1960-01-28 to 2050-12-31 are dates of the calendar, except in the months 6 and 7 of the Chinese year 1989. Hebrew dates up to 2238-11-07 are dates of the calendar. Other dates are the dates of Excel, not of the calendar.
 - February 29, 1900 has no date in the calendars 6, 8, 14 to 19, 22 and 23. December 30 and 31, 9999 have no month name in the calendar 8. Excel results do not exist for the month names of the other days of December 9999. The library shows the value as text, and Excel gives `#VALUE!`.
 - The code `e` shows the year of the calendar for the values 6, 8, 14 to 19, 22 and 23, and the year of the era for the value 3. For the other values, it shows the Gregorian year.
-- A calendar value shows no era for `g`, `gg` and `ggg`, except the value 3.
+- The codes `g`, `gg` and `ggg` show an era only for the calendar value 3 and for Japanese. Without a language in the format, the language is that of the CultureInfo. For other languages, they show nothing.
 - The names for the value 23 are Arabic or English for most languages. The built-in names of Excel for the language come after a Hijri calendar of the caller, as for the value 6.
 - For the values 4, 7 and 9 to 12, the library gets the names as it gets the names of a locale code.
 - With the language of the calendar, the names are in that language: `[$-8040D]` (Hebrew) and `[$-100439]` (Hindi). Arabic and some other languages also have the Hebrew and Hindi names, as in Excel.
 - The value 22 has the names that Excel shows for each language. For example, `[$-160407]mmmm` gives a Persian name, `[$-160409]mmmm` gives an English name and `[$-16040C]mmmm` gives a French name.
 - Without a language in the locale code, the values 4, 8, 14 to 20 and 22 have the names of the `CultureInfo` of the call.
-- The digit systems 2 to 19 and 29 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`.
-- The digit systems 27, 28, 30 and 31 show Chinese or Japanese digits. In a date or a time, a number from 10 to 99 has a character for ten: `[$-1B000000]d` shows `二十三`. An elapsed time and General also have the characters for hundred, thousand and so on: `[$-1B000000]General` shows 123 as `百二十三`. The digit system 30 shows 10 as `十` in a date or a time of day, and as `一十` in an elapsed time and General.
+- The digit systems 2 to 19 replace the digits 0 to 9. The systems 9 (Tamil) and 17 (Ethiopic) keep the 0. For example, `[$-D07041E]d mmmm yyyy` shows `๒๓ กันยายน ๒๕๖๙`.
+- The digit systems 27 to 39 show Japanese, Chinese, Korean or full-width digits. In a date or a time, a number from 10 to 99 has a character for ten: `[$-1B000000]d` shows `二十三`. The full-width systems 29, 32, 35 and 38 show it digit by digit. An elapsed time and General also have the characters for hundred, thousand and so on: `[$-1B000000]General` shows 123 as `百二十三`. The digit system 30 shows 10 as `十` in a date or a time of day, and as `一十` in an elapsed time and General.
+- `[DBNum1]`, `[DBNum2]` and `[DBNum3]` select a digit system if the locale code or the language tag has the Japanese, Chinese or Korean language, for example `[DBNum1][$-804]General`.
 - The digits of quoted text do not change.
+- The locale code of the first section applies to each section. A currency symbol applies only to its section.
 - The other calendar values and digit systems have no effect.
 
 ## Features
 
 - Parses and formats most custom number formats as expected: decimal, percent, thousands, exponential, fraction, currency, date/time, duration, text.
 - Supports multiple sections with conditions.
+- Accepts and refuses the formats that Excel accepts and refuses, with these known exceptions: the exponent with a lower case `e` below, and `A/P` at the start of a section. The library also accepts three capital letters in brackets, such as `[ENG]`, because files of other programs contain them. For example, `IsValid` is false for a format such as `0;0;0;0`, `[Foo]0` or `yyyy1`. A letter that is not a code is text: `0x` shows 5 as `5x`.
+- Shows the sign of a negative number before a section that has only text: `"x"` shows -1 as `-x`.
+- `aaa` and `aaaa` show the short and the long name of the day of the week, as `ddd` and `dddd` do.
 - `GetColor(value)` gives the color of the section that formats the value, for example `[Red]` or `[Color10]`: a color name and a palette index from 1 to 56, or null.
 - Describes a format without a value: `IsDateTimeFormat`, `IsTimeSpanFormat`, `IsPercentFormat` (a section has a `%` outside quotes), and `DateTimeParts` (the year, month, day, hour, minute and second codes of the first section that shows a date, a time or an elapsed time).
-- Formats values with relevant constants from CultureInfo.
-- A locale code such as `[$-407]` selects the language of the month names, day names and AM/PM designators. A language tag, such as `[$-de-DE]`, has the same effect. Excel also writes a tag, such as `[$-en-US,1]`, in the formatCode16 attribute. numfmt also reads POSIX names, such as `[$-de_DE.utf8]` or `[$-de@euro]`, and the library reads them as tags. A code such as `[$-de]` is a locale id and a tag; the tag gives the culture if the id does not. Only the locale id 0x411 without a calendar value, such as `[$-411]`, and the calendar value 3 select the Japanese era. `[$-x-sysdate]` and `[$-x-systime]` stay unknown codes. The separators always come from the CultureInfo. If the language of the locale code is not known, or for a locale id on netstandard1.0, the names also come from the CultureInfo. On netstandard1.0, an unknown tag can give the names of the invariant culture.
+- Formats values with relevant constants from CultureInfo. A comma that is text in a number shows the thousand separator of the CultureInfo, and commas next to each other are one comma. Beside General, each comma shows the thousand separator, and a point shows the decimal separator.
+- A locale code such as `[$-407]` selects the language of the month names, day names and AM/PM designators. A language tag, such as `[$-de-DE]`, has the same effect. Excel also writes a tag, such as `[$-en-US,1]`, in the formatCode16 attribute. numfmt also reads POSIX names, such as `[$-de_DE.utf8]` or `[$-de@euro]`, and the library reads them as tags. A code such as `[$-de]` is a locale id and a tag; the tag gives the culture if the id does not. The Japanese language without a calendar value, such as `[$-411]` or `[$-ja-JP]`, and the calendar value 3 select the Japanese era. Without a language in the format, a CultureInfo with the Japanese language also selects it. `[$-x-sysdate]` and `[$-x-systime]` have the effect of `[$-F800]` and `[$-F400]`. The separators always come from the CultureInfo. If the language of the locale code is not known, or for a locale id on netstandard1.0, the names also come from the CultureInfo. On netstandard1.0, an unknown tag can give the names of the invariant culture.
 - Supports DateTime, TimeSpan and numeric values for date and duration formats.
 - Supports both 1900- and 1904-based numeric datetimes (Excel on Mac uses 1904-based dates). A negative number in a date format shows a minus sign and the date of the positive number in the 1904 system. In the 1900 system, it has no date and shows as text. In the 1900 system, an elapsed time shows a negative number only if each code has the largest unit. For example, `[h]` shows -1.75 as `-42`, and `[h]:mm` shows it as text. A negative TimeSpan shows a minus sign with each code, except in a section that hides the sign, such as the second section of `0;[h]:mm`.
 - An hour makes the next `m` or `mm` a minute. A second or a fraction of a second makes the `m` or `mm` directly before it a minute, else the next one. Date codes and AM/PM between them have no effect: `h d m` shows the minute, as in Excel. `h d/m/yyyy` follows the same rule. Else `m` and `mm` are the month.
@@ -95,6 +100,7 @@ A locale code can also select these calendars and digits. The names, the dates a
 - In an elapsed time, the codes of the largest unit show the elapsed time, also without brackets: `[ss]:mm` shows 60 as `00:720`, as in Excel. A second code in brackets is not valid.
 - Dates and times round to whole seconds, or to the longest fraction such as `.000`. A date without a time and the long date of `[$-F800]` also round: 0.999995 days after 2025-12-31 is 2026-01-01. A DateTime with the time 23:59:59.9999999 also shows the next day, except `DateTime.MaxValue`.
 - The code `b` shows the Thai year: `bbbb` shows 2566 for 2023. With a locale code, it shows the year of the calendar. `上午/下午` is AM/PM with these characters.
+- An hour has 12 hours if AM/PM follows it before the next hour. The last hour also has 12 hours if AM/PM is before it.
 - A fraction without an integer part has a limit, as in Excel: 32767 for the numerator of a constant denominator, and 2147483646 for the number with other denominators. A larger number shows as text.
 - In a fraction, Excel shows digits as text if they follow a decimal point and a text. The numerator is then before the point: `0.%0/0` shows 1.5 as `1500.%0/1`.
 - `0 AM/PM` shows a number and the half of the day, as in Excel. No Excel result is known for other numbers, such as `0.00 AM/PM`. In a number, AM/PM is valid only after the digits.
@@ -121,10 +127,12 @@ In case of errors, `Format()` returns the value from `CompatibleConvert.ToString
 
 ## TODO/notes
 
+- A number that does not meet the only condition of a format shows as General: `[>5]0` shows 3 as `3`.
 - 'General' ignores the column width. Numbers show at most 11 characters.
 - No errors: Invalid format strings and incompatible input values are formatted with `.ToString()`.
 - Variable width space is returned as regular space.
 - Repeat-to-fill characters are printed once, not repeated.
 - No alignment hinting.
 - No date conditions.
-- An unquoted letter that is not a code is not valid, for example `0 x`. Excel shows it as text.
+- `A/P` shows the first letter of AM or PM without a locale code, also at the start of a section. Recorded Excel results differ between regions.
+- An exponent with a lower case `e`, such as `0.00e+00`, is valid. Excel 2008 for Mac shows it. Recorded results of Excel 16 for Windows give an error for `0.000e+00` and `0e-0` in the function `TEXT`.

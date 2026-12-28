@@ -51,7 +51,8 @@ namespace ExcelNumberFormat.Tests
             Test(0, "[<0]\"LT0\";\"ELSE\"", "ELSE");
             Test(1, "[<0]\"LT0\";\"ELSE\"", "ELSE");
 
-            Test(-1, "[<=0]\"LTE0\";\"ELSE\"", "LTE0");
+            // The condition also applies to 0, so a negative number keeps its sign (DnaCalc, functions negative_only and leaves_negatives)
+            Test(-1, "[<=0]\"LTE0\";\"ELSE\"", "-LTE0");
             Test(0, "[<=0]\"LTE0\";\"ELSE\"", "LTE0");
             Test(1, "[<=0]\"LTE0\";\"ELSE\"", "ELSE");
 
@@ -63,11 +64,11 @@ namespace ExcelNumberFormat.Tests
             Test(0, "[>=0]\"GTE0\";\"ELSE\"", "GTE0");
             Test(1, "[>=0]\"GTE0\";\"ELSE\"", "GTE0");
 
-            Test(-1, "[=0]\"EQ0\";\"ELSE\"", "ELSE");
+            Test(-1, "[=0]\"EQ0\";\"ELSE\"", "-ELSE");
             Test(0, "[=0]\"EQ0\";\"ELSE\"", "EQ0");
             Test(1, "[=0]\"EQ0\";\"ELSE\"", "ELSE");
 
-            Test(-1, "[<>0]\"NEQ0\";\"ELSE\"", "NEQ0");
+            Test(-1, "[<>0]\"NEQ0\";\"ELSE\"", "-NEQ0");
             Test(0, "[<>0]\"NEQ0\";\"ELSE\"", "ELSE");
             Test(1, "[<>0]\"NEQ0\";\"ELSE\"", "NEQ0");
         }

@@ -114,19 +114,47 @@ namespace ExcelNumberFormat.Tests
         }
 
         [TestMethod]
-        public void TestSectionWithOnlyTagShowsValue()
+        public void TestSectionWithOnlyTagIsEmpty()
         {
-            // As a section with only a locale id, a section with only a tag shows the value as General
-            Test(1.5, "[$-407]", "1.5");
-            Test(1.5, "[$-de-DE]", "1.5");
+            // A section with only a color shows the value as General, but not a section with a locale code.
+            // The rule is from the function brackets in the DnaCalc repository.
+            Test(1.5, "[$-407]", "");
+            Test(1.5, "[$-de-DE]", "");
+            Test(1.5, "[Red]", "1.5");
         }
 
         [TestMethod]
-        public void TestLanguageTagDoesNotSelectJapaneseEra()
+        public void TestLanguageThatSelectsTheJapaneseEra()
         {
-            // Only the locale id [$-411] selects the Japanese era
+            // DnaCalc, function writes_japanese_era. The recorded results there are for all locale ids of Excel.
             Test(Serial, "[$-411]e", "5");
-            Test(Serial, "[$-ja-JP]e", "2023");
+            Test(Serial, "[$-11]e", "5");
+            Test(Serial, "[$-F411]e", "5");
+            Test(Serial, "[$-F811]ggge", "令和5");
+            Test(Serial, "[$-FC11]e", "5");
+            Test(Serial, "[$-811]e", "2023");
+            Test(Serial, "[$-ja-JP]e", "5");
+            Test(Serial, "[$-de-DE]e", "2023");
+        }
+
+        [Test]
+        public void TestJapaneseEraOfTheCulture()
+        {
+            // DnaCalc, file f2_text.rs. The first two are results of Excel 16 with the region Japan.
+            // The other results there are for the same formats with [$-411] and [$-ja-JP].
+            var japanese = new CultureInfo("ja-JP");
+            Assert.AreEqual("5", Format(45000, "e", japanese));
+            Assert.AreEqual("明治33年1月0日", Format(0, "ggge年m月d日", japanese));
+            Assert.AreEqual("M 45", Format(4594, "g e", japanese));
+            Assert.AreEqual("大 01", Format(4595, "gg ee", japanese));
+            Assert.AreEqual("平成1", Format(32516, "ggge", japanese));
+
+            // The code B1 and a calendar value without a calendar do not change the era (DnaCalc, functions locale_tag and writes_japanese_era)
+            Assert.AreEqual("5", Format(45000, "b1e", japanese));
+            Assert.AreEqual("5", Format(45000, "[$-180411]e", japanese));
+
+            // A language in the format has priority over the culture
+            Assert.AreEqual("2023", Format(45000, "[$-409]ggge", japanese));
         }
 
         [TestMethod]
@@ -136,8 +164,27 @@ namespace ExcelNumberFormat.Tests
             Test(Serial, "[$-x]mmmm", "March");
             Test(Serial, "[$-de!]mmmm", "March");
             Test(Serial, "[$-1-2]mmmm", "March");
-            Test(Serial, "[$-x-sysdate]mmmm", "March");
-            Test(Serial, "[$-x-systime]mmmm", "March");
+            Test(Serial, "[$-xx-sysdate]mmmm", "March");
+        }
+
+        [TestMethod]
+        public void TestTagsOfTheSystemDateAndTime()
+        {
+            // These tags are the codes F800 and F400. The rule is from the function locale_tag in the DnaCalc repository.
+            foreach (var tag in new[] { "[$-F800]", "[$-x-sysdate]", "[$-X-SYSDATE]", "[$-1F800]" })
+            {
+                Test(Serial, tag + "mmmm", "Friday, 10 March 2023");
+                Test(Serial, tag, "Friday, 10 March 2023");
+                Test(Serial, tag + "0", "Friday, 10 March 2023");
+            }
+
+            Test(0.75, "[$-x-systime]mmmm", "18:00:00");
+            Test(0.75, "[$-x-systime]", "18:00:00");
+
+            // Excel has no narrow no-break space in the time
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.DateTimeFormat.LongTimePattern = "h:mm:ss\u202Ftt";
+            Assert.AreEqual("6:00:00 PM", new NumberFormat("[$-F400]").Format(0.75, culture));
         }
     }
 }

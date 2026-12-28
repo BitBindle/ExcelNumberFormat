@@ -142,10 +142,11 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestFormatsWithoutIntegerOrExponentPlaceholders()
         {
-            // The POI file has no such format. Without a placeholder, all digits still show. The sign stays directly before the exponent.
-            Assert.AreEqual("0.00E+0", Format(0, ".00E+0"));
-            Assert.AreEqual("1.50E+0", Format(1.5, ".00E+0"));
-            Assert.AreEqual("1Ex+5", Format(123456, "0E+\\x"));
+            // The POI file has no such format. Without a placeholder before the decimal separator, the exponent is larger.
+            // The rule is from the function literal_significand in the DnaCalc repository.
+            Assert.AreEqual(".00E+0", Format(0, ".00E+0"));
+            Assert.AreEqual(".15E+1", Format(1.5, ".00E+0"));
+            Assert.IsFalse(new NumberFormat("0E+\\x").IsValid);
         }
 
         [Test]

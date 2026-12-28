@@ -4,6 +4,11 @@ namespace ExcelNumberFormat
 {
     internal static class Token
     {
+        /// <summary>
+        /// A comma that is a text of a section for a number, for General or for a text. Excel shows the thousand separator of the user for it. The tokenizer does not give this token.
+        /// </summary>
+        public const string TextComma = ",,";
+
         public static bool IsExponent(string token)
         {
             return
@@ -14,11 +19,12 @@ namespace ExcelNumberFormat
         public static bool IsLiteral(string token)
         {
             return
-                token.StartsWith("_") ||
-                token.StartsWith("\\") ||
-                token.StartsWith("\"") ||
-                token.StartsWith("*") ||
+                token[0] == '_' ||
+                token[0] == '\\' ||
+                token[0] == '"' ||
+                token[0] == '*' ||
                 token == "," ||
+                token == TextComma ||
                 token == "!" ||
                 token == "&" ||
                 token == "%" ||
