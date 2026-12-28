@@ -54,25 +54,6 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Returns true if a comma shows the thousand separators. Such a comma is between two placeholders before the decimal separator.
-        /// The commas directly after the last placeholder divide the value and do not count.
-        /// </summary>
-        internal static bool HasThousandSeparator(List<string> beforeDecimal)
-        {
-            if (beforeDecimal == null)
-                return false;
-
-            var last = beforeDecimal.FindLastIndex(Token.IsPlaceholder);
-            for (var i = beforeDecimal.FindIndex(Token.IsPlaceholder) + 1; i < last; i++)
-            {
-                if (beforeDecimal[i] == ",")
-                    return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>
         /// Finds the function of each comma. Commas next to each other have one function.
         /// Commas that are not directly after a digit are one comma of text: Excel shows 1234567 with "0\x,0" as 123456x,7.
         /// Commas between two digits before the decimal separator show the thousand separators.

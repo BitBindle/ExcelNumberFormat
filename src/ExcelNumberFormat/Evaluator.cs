@@ -81,7 +81,7 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Finds the sections that show a negative number without its sign.
-        /// A first or second section with a condition hides the sign only if no positive number meets the condition.
+        /// A first or second section with a condition hides the sign only if no number from 0 on meets the condition.
         /// The second of two sections without a condition hides the sign if the first condition matches the positive numbers.
         /// </summary>
         public static void SetHidesSign(List<Section> sections)
@@ -90,7 +90,7 @@ namespace ExcelNumberFormat
             {
                 var section = sections[i];
                 if (section.Condition != null)
-                    section.HidesSign = !section.Condition.CanMatchPositive();
+                    section.HidesSign = section.Condition.MatchesOnlyNegative();
                 else if (i == 1)
                     section.HidesSign = sections[0].Condition == null || GetNumericSectionCount(sections) != 2 || sections[0].Condition.HidesSignOfNextSection();
             }

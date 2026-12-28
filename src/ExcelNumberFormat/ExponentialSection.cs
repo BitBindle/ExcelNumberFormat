@@ -33,7 +33,7 @@ namespace ExcelNumberFormat
                 return false;
 
             var power = tokens.GetRange(exponentIndex, tokens.Count - exponentIndex);
-            tokens = new List<string>(DecimalSection.ResolveCommas(tokens.GetRange(0, exponentIndex), out var thousandSeparator, out _));
+            tokens = DecimalSection.ResolveCommas(tokens.GetRange(0, exponentIndex), out var thousandSeparator, out _);
             tokens.AddRange(power);
 
             int partCount = Parser.ParseNumberTokens(tokens, 0, out var beforeDecimal, out var decimalSeparator, out var afterDecimal);

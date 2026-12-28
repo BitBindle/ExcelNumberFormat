@@ -52,10 +52,22 @@ namespace ExcelNumberFormat
                 return false;
             }
 
+            var thousandSeparator = false;
+            if (integerPart != null)
+            {
+                // The integer part ends at its last placeholder, also after the function of each comma is known
+                var integerTokens = new List<string>(integerPart);
+                integerTokens.AddRange(integerSuffix);
+                integerTokens = DecimalSection.ResolveCommas(integerTokens, out thousandSeparator, out _);
+                var integerEnd = integerTokens.FindLastIndex(Token.IsPlaceholder) + 1;
+                integerPart = integerTokens.GetRange(0, integerEnd);
+                integerSuffix = integerTokens.GetRange(integerEnd, integerTokens.Count - integerEnd);
+            }
+
             format = new FractionSection()
             {
                 IntegerPart = integerPart,
-                ThousandSeparator = DecimalSection.HasThousandSeparator(integerPart),
+                ThousandSeparator = thousandSeparator,
                 IntegerSuffix = integerSuffix,
                 Numerator = numeratorPart,
                 DenominatorPrefix = denominatorPrefix,

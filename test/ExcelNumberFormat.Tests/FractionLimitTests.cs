@@ -73,6 +73,16 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual(expected, Format(value, format));
         }
 
+        [Test]
+        public void TestCommaAfterATextInTheIntegerPart()
+        {
+            // The comma has the rule of a number: Excel 16 for Windows shows 1234567 with "0\\x,0" as 123456x,7.
+            // The texts with a fraction are not verified with Excel.
+            Assert.AreEqual("123456x,7 1/2", Format(1234567.5, "0\\x,0 ?/?"));
+            Assert.AreEqual("1234567x, 1/2", Format(1234567.5, "0\\x, ?/?"));
+            Assert.AreEqual("1234567 1/2", Format(1234567.5, "0, ?/?"));
+        }
+
         // Excel gives #VALUE! for the first two formats, and #### for the others (cell texts)
         [TestCase("# ?/? ?/?")]
         [TestCase("# ?/?E+0")]

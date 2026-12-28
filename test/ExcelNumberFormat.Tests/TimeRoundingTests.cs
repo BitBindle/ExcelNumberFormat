@@ -64,7 +64,10 @@ namespace ExcelNumberFormat.Tests
             Test(46022.999995, "yyyy-mm-dd", "2026-01-01");
             Test(46022.999999, "mmmm yyyy", "January 2026");
 
-            // A DateTime rounds like a number
+            // Excel has no DateTime: a date with a time is a number there. 23:59:59.9999999 is 0.999999999999 days,
+            // which is between the 0.999999 days of the first result and the next day.
+            Test(new DateTime(2025, 12, 31, 23, 59, 59).AddTicks(9999999), "yyyy-mm-dd", "2026-01-01");
+            Test(46022.999999999999, "yyyy-mm-dd", "2026-01-01");
             Test(new DateTime(2023, 3, 10, 23, 59, 59, 600), "yyyy-mm-dd", "2023-03-11");
             Test(new DateTime(2023, 3, 10, 23, 59, 59, 600), "dddd", "Saturday");
             Test(new DateTime(2023, 3, 10, 23, 59, 59, 400), "yyyy-mm-dd", "2023-03-10");

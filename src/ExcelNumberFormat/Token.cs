@@ -93,6 +93,15 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
+        /// A code that shows a value in a date or an elapsed time: a date part, a fraction of a second, or the era year of "e-" and "e+".
+        /// The last two are exponents in a number.
+        /// </summary>
+        public static bool IsDateCode(string token)
+        {
+            return token[0] == 'e' || IsDatePart(token) || IsSubSecond(token);
+        }
+
+        /// <summary>
         /// The code b. Excel does not accept an upper case B, and b1 and b2 are calendar codes.
         /// </summary>
         public static bool IsThaiYear(string token)

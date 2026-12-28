@@ -4,8 +4,6 @@ namespace ExcelNumberFormat
 {
     internal class Section
     {
-        public int SectionIndex { get; set; }
-
         public SectionType Type { get; set; }
 
         public NumberFormatColor Color { get; set; }

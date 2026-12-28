@@ -97,11 +97,8 @@ namespace ExcelNumberFormat.Tests
         [Test]
         public void TestDateSeparatorInAnElapsedTime()
         {
-            // The separator is that of the culture, as in a date. The texts are not verified with Excel.
-            Assert.AreEqual("75 1900.3", new NumberFormat("[h] yyyy/d").Format(3.14159, new CultureInfo("de-DE")));
-
-            // The first m after [h] is a minute, also after a day
-            Assert.AreEqual("75 3/23/1900", Format(3.14159, "[h] d/m/yyyy"));
+            // The separator is that of the culture, as in a date. The text is not verified with Excel.
+            Assert.AreEqual("75 3.1.1900", new NumberFormat("[h] d/m/yyyy").Format(3.14159, new CultureInfo("de-DE")));
 
             // Commas next to each other show one comma, as in a date. Excel 16 for Windows shows 60 with "[ss],,s" as 5184000,5184000.
             Assert.AreEqual("5184000,5184000", Format(60, "[ss],,s"));
@@ -159,7 +156,9 @@ namespace ExcelNumberFormat.Tests
             // LibreOffice shows the same texts.
             Assert.AreEqual("-0:30", Format(new TimeSpan(0, -30, 0), "[h]:mm"));
             Assert.AreEqual("-0:00", Format(new TimeSpan(0, 0, -30), "[h]:mm"));
-            Assert.AreEqual("0:00:00", Format(-0.4 / 86400, "[h]:mm:ss"));
+
+            // A number has no elapsed time below zero in the 1900 date system, also if it rounds to 0: see NegativeDateTests
+            Assert.AreEqual("0:00:00", Format(TimeSpan.FromSeconds(-0.4), "[h]:mm:ss"));
         }
 
         // Excel 16 for Windows gives these results of =TEXT(value, format)
@@ -199,6 +198,14 @@ namespace ExcelNumberFormat.Tests
         public void TestElapsedTimeAfterAnotherCodeOfATimeSpan()
         {
             Assert.AreEqual("00:720", Format(TimeSpan.FromDays(60), "[ss]:mm"));
+        }
+
+        [Test]
+        public void TestEraYearBeforeASignInAnElapsedTime()
+        {
+            // "e-" is an era year and a literal, as in a date. The text is not verified with Excel.
+            Assert.AreEqual("75 1900-", Format(3.14159, "[h] e-"));
+            Assert.AreEqual(DateTimeParts.Hour | DateTimeParts.Year, new NumberFormat("[h] e-").DateTimeParts);
         }
 
         [Test]

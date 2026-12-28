@@ -13,7 +13,7 @@ namespace ExcelNumberFormat
             syntaxError = false;
             while (true)
             {
-                var section = ParseSection(tokenizer, sections.Count, out var sectionSyntaxError, out var endedWithSeparator);
+                var section = ParseSection(tokenizer, out var sectionSyntaxError, out var endedWithSeparator);
 
                 if (sectionSyntaxError)
                     syntaxError = true;
@@ -26,7 +26,7 @@ namespace ExcelNumberFormat
                 // A trailing separator ("0;") opens one more section, which is empty and hides the value.
                 if (endedWithSeparator && !tokenizer.HasMore)
                 {
-                    sections.Add(CreateEmptySection(sections.Count));
+                    sections.Add(CreateEmptySection());
                     break;
                 }
             }
@@ -53,17 +53,16 @@ namespace ExcelNumberFormat
         /// <summary>
         /// An empty section, as in the middle of "0;;0". It formats every value as an empty string.
         /// </summary>
-        private static Section CreateEmptySection(int index)
+        private static Section CreateEmptySection()
         {
             return new Section()
             {
                 Type = SectionType.Text,
-                SectionIndex = index,
                 GeneralTextDateDurationParts = new List<string>()
             };
         }
 
-        private static Section ParseSection(Tokenizer reader, int index, out bool syntaxError, out bool endedWithSeparator)
+        private static Section ParseSection(Tokenizer reader, out bool syntaxError, out bool endedWithSeparator)
         {
             endedWithSeparator = false;
             var invalidCondition = false;
@@ -153,7 +152,7 @@ namespace ExcelNumberFormat
             if (tokens.Count == 0)
             {
                 // Empty section between separators ("0;;0"), as opposed to the end of the format
-                return endedWithSeparator ? CreateEmptySection(index) : null;
+                return endedWithSeparator ? CreateEmptySection() : null;
             }
 
             if (
@@ -228,7 +227,6 @@ namespace ExcelNumberFormat
             return new Section()
             {
                 Type = type,
-                SectionIndex = index,
                 Color = color,
                 Condition = condition,
                 IsPercent = (type == SectionType.Number || type == SectionType.Fraction || type == SectionType.Exponential) && tokens.Contains("%"),

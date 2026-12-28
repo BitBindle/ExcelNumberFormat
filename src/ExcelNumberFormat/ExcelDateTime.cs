@@ -253,7 +253,7 @@ namespace ExcelNumberFormat
         {
             // NaN, infinity and serials outside the DateTime range have no date.
             // In the 1900 date system, a negative number has no date: Excel gives #VALUE! for =TEXT(-1.5,"yyyy-mm-dd").
-            // A format with a time rounds the value first, so a value that rounds to 0 has a date.
+            // The formatter tests the sign before it rounds, so a negative number that rounds to 0 also has no date.
             // In the 1904 date system, the formatter converts the positive number.
             if (double.IsNaN(value) || value > 1e7 || value < 0)
             {

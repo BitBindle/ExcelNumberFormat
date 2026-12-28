@@ -36,19 +36,20 @@
         }
 
         /// <summary>
-        /// True if a positive value can meet the condition.
+        /// True if only negative numbers can meet the condition. "[&lt;=0]" also matches 0, so its section keeps the sign.
         /// </summary>
-        public bool CanMatchPositive()
+        public bool MatchesOnlyNegative()
         {
             switch (Operator)
             {
                 case "<":
+                    return Value <= 0;
                 case "<=":
                 case "=":
-                    return Value > 0;
+                    return Value < 0;
             }
 
-            return true;
+            return false;
         }
     }
 }

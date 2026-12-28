@@ -65,6 +65,8 @@ namespace ExcelNumberFormat
                     if (node.Lcid != null && node.Lcid.IsLongSystemTime)
                         return FormatLongSystemTime(value, culture, isDate1904);
 
+                    ThrowIfNegative(value);
+
                     // Excel also rounds a date without a time: 0.999995 days after 2025-12-31 shows as 2026-01-01.
                     // No Excel result is known for the long date of the system, so its value does not round.
                     var isLongSystemDate = node.Lcid != null && node.Lcid.IsLongSystemDate;
@@ -116,12 +118,24 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
+        /// A negative number of the 1900 date system has no date and no time, also if it rounds to 0. The caller shows the value as text.
+        /// In the 1904 date system, the number is already positive here.
+        /// </summary>
+        private static void ThrowIfNegative(object value)
+        {
+            if (IsNegativeNumber(value))
+                throw new FormatException("Unexpected date value");
+        }
+
+        /// <summary>
         /// Formats a value for [$-F400], the long time of the system. Excel shows the time of day with the long time
         /// format of the system. The other codes of the section have no effect, as for [$-F800]. Excel was not available
         /// to check this for codes other than h:mm:ss AM/PM. The culture of the call gives the pattern.
         /// </summary>
         static string FormatLongSystemTime(object value, CultureInfo culture, bool isDate1904)
         {
+            ThrowIfNegative(value);
+
             // The pattern shows whole seconds, so round as h:mm:ss does
             if (ExcelDateTime.TryConvert(RoundSubSeconds(value, 0), isDate1904, culture, out var excelDateTime))
                 return excelDateTime.ToString(culture.DateTimeFormat.LongTimePattern, culture);
@@ -513,7 +527,10 @@ namespace ExcelNumberFormat
 
             var isElapsedOnly = true;
             for (var i = 0; i < tokens.Count; i++)
-                isElapsedOnly &= ClockCodes.GetUnit(tokens, minutes, i) == elapsedUnit || !Token.IsDatePart(tokens[i]) && !Token.IsSubSecond(tokens[i]);
+                isElapsedOnly &= ClockCodes.GetUnit(tokens, minutes, i) == elapsedUnit || !Token.IsDateCode(tokens[i]);
+
+            if (!isElapsedOnly)
+                ThrowIfNegative(value);
 
             var roundedValue = RoundSubSeconds(value is int || value is short ? Convert.ToDouble(value) : value, digits);
             TimeSpan timeSpan;
@@ -571,7 +588,7 @@ namespace ExcelNumberFormat
                     result.Append(FormatSubSeconds(Math.Abs(timeSpan.Milliseconds), token.Length - 1, culture));
                     node.Digits?.Replace(result, start);
                 }
-                else if (Token.IsDatePart(token))
+                else if (Token.IsDateCode(token))
                 {
                     // The codes show no sign, so the date is that of the positive time
                     if (date == null && !ExcelDateTime.TryConvert(Math.Abs(timeSpan.TotalDays), isDate1904, culture, out date))

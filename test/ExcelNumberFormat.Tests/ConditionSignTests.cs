@@ -32,7 +32,7 @@ namespace ExcelNumberFormat.Tests
             Test(-9, "[=-10]#\" Wow\"", "-9");
         }
 
-        // Excel hides the minus sign only when no positive value meets the condition of the section
+        // Excel hides the minus sign only when no value from 0 on meets the condition of the section
         // (andersnm/ExcelNumberFormat#55: "[<2]0" shows -1 as "-1"). In FormatConditionTests.xlsx, the rows of the
         // conditions that hide the sign are typed values, not Excel results, so these expected values come from #55.
         [TestMethod]
@@ -46,7 +46,6 @@ namespace ExcelNumberFormat.Tests
             Test(-10, "[<=-10]#\" Wow\"", "10 Wow");
             Test(-10, "[=-10]#\" Wow\"", "10 Wow");
             Test(-5, "[<0]0", "5");
-            Test(-5, "[<=0]0;0", "5");
             Test(-150, "[>100]0;[<-100]0;0", "150");
             Test(-5, "[>100]0;[>-50]0;0", "-5");
             Test(-5, "[>100]0;[>50]0;[<0]0", "-5");
@@ -59,6 +58,16 @@ namespace ExcelNumberFormat.Tests
             Test(-1.5, "[>=100]0;0.00", "-1.50");
             Test(-1234.5, "[>=100]# ?/?;0.00", "-1234.50");
             Test(-0.4, "[>5]0;[>3]0;0", "0");
+        }
+
+        // The condition also matches 0, so the section keeps the sign.
+        // The rule is from the function negative_only in the file code.rs of the DnaCalc repository (MIT license).
+        // Its question to Excel is =TEXT(-5,"[<=0]""a"";""b""") in functions-TEXT-SIGNS.json. The answer is not in that repository.
+        [TestMethod]
+        public void TestConditionThatMatchesZeroKeepsSign()
+        {
+            Test(-5, "[<=0]0;0", "-5");
+            Test(-5, "[>5]0;[<=0]0;0", "-5");
         }
 
         // The rule is from the file code.rs of the DnaCalc repository (MIT license): https://github.com/DnaCalc/dnacalc
