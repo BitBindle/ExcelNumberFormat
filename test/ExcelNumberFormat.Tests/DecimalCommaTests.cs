@@ -86,6 +86,11 @@ namespace ExcelNumberFormat.Tests
         [TestCase(1234567, "0,\\x", "1235x")] // no digit after the text
         [TestCase(1234567, "0,%", "123457%")]
         [TestCase(1234567, "1,\\a0", "1a1234567")] // the digit 1 of the format counts as a digit
+        [TestCase(1234567, "0,5", "1,234,5675")]
+        [TestCase(1234567, "1,0", "11,234,567")]
+        [TestCase(1234567, "#, ##0", "1234 567")]
+        [TestCase(1234567, "0%,", "123456700%,")]
+        [TestCase(1234567, "0\\x,E+0", "1x,E+6")]
         public void TestCommaBeforeAText(double value, string format, string expected)
         {
             Assert.AreEqual(expected, Format(value, format));

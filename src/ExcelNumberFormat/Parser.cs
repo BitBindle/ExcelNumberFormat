@@ -142,7 +142,7 @@ namespace ExcelNumberFormat
             if (invalidCondition)
                 syntaxError = true;
 
-            // A calendar code has an effect only on a date. Without a date, Excel accepts it only at the start of a text: "b1@" shows 5 as 5.
+            // A calendar code has an effect only on a date. Without a date, only a text can follow it at the start: "b1@" shows 5 as 5.
             if (calendar != null && !hasDateParts && !(isCalendarFirst && hasTextPart))
                 syntaxError = true;
 

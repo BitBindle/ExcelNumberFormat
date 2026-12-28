@@ -38,6 +38,23 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("0/1", Format(0.49999999999999983, "?/1"));
         }
 
+        [TestCase("0 ?/1", "3    ")]
+        [TestCase("0 0/1", "3 0/1")]
+        public void TestDenominatorOneRoundsTheCompleteNumber(string format, string expected)
+        {
+            // The double is 2.5 less 2 units. The texts are recorded results of Excel in the file f2_text.rs of the DnaCalc repository.
+            Assert.AreEqual(expected, Format(2.4999999999999991, format));
+        }
+
+        [TestCase(32768 + 1 / 65536d, "?/???????", "32768/1      ")]
+        [TestCase(257 + 2105344 / 17592186044416d, "?/???????", "2147483777/8355968")]
+        [TestCase(1234567890.5, "?/?", "1234567890/1")] // the rule of the two results above
+        public void TestLargestNumeratorOfAnApproximateFraction(double value, string format, string expected)
+        {
+            // The first two texts are recorded results of Excel in the file f2_text.rs of the DnaCalc repository
+            Assert.AreEqual(expected, Format(value, format));
+        }
+
         [TestCase(32767, "?/1", "32767/1")]
         [TestCase(32768, "?/1", "32768")] // Excel gives #VALUE!. The rule is from the DnaCalc repository.
         [TestCase(2147483646, "?/?", "2147483646/1")]

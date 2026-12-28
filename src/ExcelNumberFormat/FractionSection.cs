@@ -83,7 +83,7 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Excel does not accept a second fraction, an exponent, or a decimal separator in the digits of the fraction.
-        /// The rules are from the function fraction_layout of the DnaCalc repository.
+        /// These are some of the rules of the function fraction_layout in the DnaCalc repository.
         /// </summary>
         static bool IsValid(List<string> tokens, int slash)
         {

@@ -1402,6 +1402,10 @@ namespace ExcelNumberFormat
 
             if (format.Fraction.IntegerPart != null)
             {
+                // The denominator 1 leaves no fraction. Excel then rounds the complete number on 15 digits: 2.4999999999999991 shows as 3 with 0 ?/1.
+                if (format.Fraction.DenominatorConstant == 1)
+                    value = double.Parse(RoundToFixed(value, 0), CultureInfo.InvariantCulture);
+
                 integral = Math.Truncate(value);
                 value -= integral;
             }
@@ -1507,6 +1511,11 @@ namespace ExcelNumberFormat
             return result.ToString();
         }
 
+        /// <summary>
+        /// The limit 2^31 of a product in <see cref="GetFraction"/>. It is from the function convergent of the DnaCalc repository.
+        /// </summary>
+        const double MaxNumeratorProduct = 2147483648;
+
         // Adapted from ssf.js 'frac()' helper
         static void GetFraction(double x, int D, out double nom, out int den)
         {
@@ -1522,6 +1531,15 @@ namespace ExcelNumberFormat
             while (Q_1 < D)
             {
                 A = Math.Floor(B);
+
+                // Excel keeps the previous fraction if the product is too large: 32768 + 2^-16 shows as 32768/1 with ?/???????
+                if (A * P_1 >= MaxNumeratorProduct)
+                {
+                    P = P_1;
+                    Q = Q_1;
+                    break;
+                }
+
                 P = A * P_1 + P_2;
                 Q = A * Q_1 + Q_2;
                 if ((B - A) < 0.00000005) break;

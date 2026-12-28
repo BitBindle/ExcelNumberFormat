@@ -115,6 +115,13 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("5184000,5184000", Format(60, "[ss],,s"));
         }
 
+        [Test]
+        public void TestAmPmInAnElapsedTime()
+        {
+            // The rule is from the function clock_letters of the DnaCalc repository. The text is not verified with Excel.
+            Assert.AreEqual("PM 12", Format(0.9, "AM/PM [h]"));
+        }
+
         [TestCase("h mmm", "3 Jan")]
         [TestCase("mmmm ss", "January 53")]
         [TestCase("[h] mmmm", "75 January")]
