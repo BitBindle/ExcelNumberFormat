@@ -26,6 +26,17 @@ namespace ExcelNumberFormat
 
         public int DenominatorConstant { get; set; }
 
+        /// <summary>
+        /// The section has a decimal separator before the slash. Excel then writes the denominator from the left: "./00" shows 0.5 as "1./20".
+        /// </summary>
+        public bool HasPoint { get; set; }
+
+        /// <summary>
+        /// Digits follow a decimal separator and a text before the slash. The numerator is then before the separator.
+        /// The integer part must show a digit there: Excel gives an error for 0 with "#.\X4/2".
+        /// </summary>
+        public bool HasTextInNumerator { get; set; }
+
         public List<string> DenominatorSuffix { get; set; }
 
         public List<string> FractionSuffix { get; set; }
@@ -35,13 +46,12 @@ namespace ExcelNumberFormat
         static public bool TryParse(List<string> tokens, out FractionSection format)
         {
             var slash = tokens.IndexOf("/");
-            if (slash < 0 || !IsValid(tokens, slash))
+            if (slash < 0 || !IsValid(tokens, slash) || !TryMoveNumerator(tokens.GetRange(0, slash), out var numeratorParts, out var hasPoint, out var hasTextInNumerator))
             {
                 format = null;
                 return false;
             }
 
-            var numeratorParts = tokens.GetRange(0, slash);
             var denominatorParts = tokens.GetRange(slash + 1, tokens.Count - slash - 1);
 
             GetNumerator(numeratorParts, out var integerPart, out var integerSuffix, out var numeratorPart);
@@ -64,6 +74,9 @@ namespace ExcelNumberFormat
                 integerSuffix = integerTokens.GetRange(integerEnd, integerTokens.Count - integerEnd);
             }
 
+            // A comma after a text is also a text in the numerator and in a text before it
+            numeratorPart = DecimalSection.ResolveCommas(numeratorPart, out _, out _);
+
             format = new FractionSection()
             {
                 IntegerPart = integerPart,
@@ -73,6 +86,8 @@ namespace ExcelNumberFormat
                 DenominatorPrefix = denominatorPrefix,
                 Denominator = denominatorPart,
                 DenominatorConstant = denominatorConstant,
+                HasPoint = hasPoint,
+                HasTextInNumerator = hasTextInNumerator,
                 DenominatorSuffix = denominatorSuffix,
                 FractionSuffix = fractionSuffix,
                 PercentMultiplier = DecimalSection.GetPercentMultiplier(tokens)
@@ -87,7 +102,7 @@ namespace ExcelNumberFormat
         /// </summary>
         static bool IsValid(List<string> tokens, int slash)
         {
-            if (tokens.LastIndexOf("/") != slash || tokens.Exists(Token.IsExponent) || !IsValidNumerator(tokens, slash))
+            if (tokens.LastIndexOf("/") != slash || tokens.Exists(Token.IsExponent))
                 return false;
 
             // The decimal separator can not be before the first digits of the denominator or directly after them
@@ -108,53 +123,102 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// After the decimal separator, a placeholder is valid only in digits that follow a text, and only once.
-        /// A percent sign is not a text. A comma after a digit or after the decimal separator is also not a text.
+        /// Excel writes the numerator before the decimal separator if digits follow a text after the separator, or if no placeholder
+        /// is directly before it. The digits after the separator are a text then: "0.%0/0" shows 1.5 as "1500.%0/1".
+        /// After the separator, a placeholder is valid only in digits that follow a text, and only once.
+        /// A percent sign is a text. A comma after a digit or after the decimal separator is not a text.
+        /// If no digits follow a text, a comma between the digits before the separator is not valid.
+        /// The function fraction_layout in the DnaCalc repository has these rules, but not the rule of the percent sign.
         /// </summary>
-        static bool IsValidNumerator(List<string> tokens, int slash)
+        /// <param name="tokens">The tokens before the slash.</param>
+        /// <param name="result">The tokens with the placeholder of the numerator at its position.</param>
+        /// <param name="hasPoint">The tokens have a decimal separator.</param>
+        /// <param name="hasDigitsAfterText">Digits follow a text after the decimal separator.</param>
+        static bool TryMoveNumerator(List<string> tokens, out List<string> result, out bool hasPoint, out bool hasDigitsAfterText)
         {
+            result = tokens;
+            hasDigitsAfterText = false;
             var point = tokens.IndexOf(".");
-            if (point < 0)
+            hasPoint = point >= 0;
+            if (!hasPoint)
                 return true;
 
+            var numerator = "#";
+            var text = new List<string>();
             var isAfterText = false;
-            var hasText = false;
             var hasPlaceholder = false;
             var isCommaText = false;
-            for (var i = point + 1; i < slash; i++)
+            for (var i = point; i < tokens.Count; i++)
             {
                 var token = tokens[i];
+                if (token == "," && (!isCommaText || tokens[i - 1] == ","))
+                    continue;
+
                 if (IsPlaceholderOrDigit(token))
                 {
                     if (isAfterText && hasPlaceholder)
                         return false;
 
-                    hasText |= isAfterText;
+                    hasDigitsAfterText |= isAfterText;
                     isAfterText = false;
                     isCommaText = false;
                     if (Token.IsPlaceholder(token))
                     {
-                        if (!hasText)
+                        if (!hasDigitsAfterText)
                             return false;
 
                         hasPlaceholder = true;
+                        if (token == "0" || (token == "?" && numerator == "#"))
+                            numerator = token;
+
+                        token = token == "0" ? "\"0\"" : token == "?" ? "\" \"" : "\"\"";
                     }
                 }
                 else if (token == ".")
                 {
                     isCommaText = false;
                 }
-                else if (token == "%")
-                {
-                    isCommaText = true;
-                }
-                else if (token[0] != '*' && (token != "," || isCommaText))
+                else if (token[0] != '*')
                 {
                     isAfterText = true;
                     isCommaText = true;
+                    if (token == ",")
+                        token = "\",\"";
                 }
+
+                text.Add(token);
             }
 
+            var hasPlaceholderBefore = false;
+            var hasDigitBefore = false;
+            var hasCommaBeforeDigit = false;
+            for (var i = point - 1; i >= 0 && (IsPlaceholderOrDigit(tokens[i]) || tokens[i] == ","); i--)
+            {
+                if (tokens[i] == ",")
+                {
+                    hasCommaBeforeDigit |= hasDigitBefore;
+                    continue;
+                }
+
+                // This digit is before the comma, so the comma is between two digits
+                if (hasCommaBeforeDigit && !hasDigitsAfterText)
+                    return false;
+
+                hasDigitBefore = true;
+                hasPlaceholderBefore |= Token.IsPlaceholder(tokens[i]);
+            }
+
+            result = tokens.GetRange(0, point);
+            if (!hasPlaceholderBefore || hasDigitsAfterText)
+            {
+                // An empty text ends the integer part
+                if (hasPlaceholderBefore)
+                    result.Add("\"\"");
+
+                result.Add(numerator);
+            }
+
+            result.AddRange(text);
             return true;
         }
 

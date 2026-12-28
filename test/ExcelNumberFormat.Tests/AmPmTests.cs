@@ -53,6 +53,34 @@ namespace ExcelNumberFormat.Tests
             Test(Morning, "[$-407]h:mm a/p", "6:00 AM");
         }
 
+        // Excel gives "46372 pm" for =TEXT(DATE(2026,12,15)+0.875+1/1440*5,"0 AM/PM") with a culture that has the designator pm.
+        // The other results are not known from Excel.
+        [TestCase(46371.878472222222, "0 AM/PM", "46372 PM")]
+        [TestCase(46371.25, "0.00 am/pm\\x", "46371.25 AMx")]
+        [TestCase(46371.25, "#,##0 AM/PM;0", "46,371 AM")]
+        [TestCase(46371.25, "[$-404]0 AM/PM", "46371 上午")]
+        [TestCase(46371.99999999, "0 AM/PM", "46372 AM")]
+        [TestCase(0.25, ".0 AM/PM", ".3 AM")]
+        [TestCase(-0.25, "0 AM/PM", "-0.25")]
+        public void TestAmPmAfterANumber(double value, string format, string expected)
+        {
+            Test(value, format, expected);
+        }
+
+        [TestMethod]
+        public void TestNegativeNumberBeforeAmPmInThe1904DateSystem()
+        {
+            Assert.AreEqual("-5 PM", new NumberFormat("0 AM/PM").Format(-4.75, CultureInfo.InvariantCulture, true));
+        }
+
+        [TestMethod]
+        public void TestNumberBeforeAmPmIsNoDate()
+        {
+            var format = new NumberFormat("0 AM/PM");
+            Assert.IsFalse(format.IsDateTimeFormat);
+            Assert.AreEqual(DateTimeParts.None, format.DateTimeParts);
+        }
+
         [TestMethod]
         public void TestCultureSelectsDesignatorsWithoutLocaleCode()
         {
