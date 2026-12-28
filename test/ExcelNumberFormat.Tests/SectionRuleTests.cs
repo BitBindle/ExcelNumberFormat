@@ -101,7 +101,7 @@ namespace ExcelNumberFormat.Tests
         }
 
         // The digits are from the function from_locale and the languages from the function digit_numbering in the DnaCalc repository.
-        // Excel results are not known for these formats.
+        // Excel 16 for Windows gives the results of these formats. Those of the formats after the comment below are not known.
         [TestCase("[DBNum1][$-411]General", "百二十三")]
         [TestCase("[DBNum2][$-411]0", "壱弐参")]
         [TestCase("[DBNum3][$-411]0", "１２３")]
@@ -109,7 +109,7 @@ namespace ExcelNumberFormat.Tests
         [TestCase("[DBNum1][$-404]General", "一百二十三")]
         [TestCase("[DBNum2][$-404]0", "壹貳參")]
         [TestCase("[DBNum1][$-412]General", "一百二十三")]
-        [TestCase("[DBNum2][$-412]0", "壹貳參")]
+        [TestCase("[DBNum2][$-412]0", "壹貳\uF96B")] // The last character is not that of [$-404]
         [TestCase("[DBNum3][$-411]General", "百２十３")]
         [TestCase("[DBNum3][$-804]General", "１百２十３")]
         [TestCase("[DBNum3][$-404]General", "１百２十３")]
@@ -119,9 +119,9 @@ namespace ExcelNumberFormat.Tests
         [TestCase("[DBNum1][$-ko-KR]General", "一百二十三")]
         [TestCase("[DBNum2][$-zh-CN]0", "壹贰叁")]
         [TestCase("[DBNum2][$-zh-TW]0", "壹貳參")]
-        [TestCase("[DBNum2][$-zh-Hant-HK]0", "壹貳參")]
         [TestCase("[DBNum2][$-zh]0", "壹贰叁")]
         [TestCase("[DBNum2][$-de-DE]0", "123")]
+        [TestCase("[DBNum2][$-zh-Hant-HK]0", "壹貳參")] // No Excel result is known for this format and the next formats
         [TestCase("[DBNum2][$-F404]0", "壹貳參")]
         [TestCase("[DBNum2][$-FC04]0", "壹貳參")]
         [TestCase("[DBNum2][$-F804]0", "壹贰叁")]

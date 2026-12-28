@@ -26,6 +26,11 @@ namespace ExcelNumberFormat
         /// </summary>
         public Section HalfOfDay { get; set; }
 
+        /// <summary>
+        /// The number codes of a section that shows the long date or the long time of the system, or null. Excel also calculates their text.
+        /// </summary>
+        public Section SystemNumberCodes { get; set; }
+
         public List<string> GeneralTextDateDurationParts { get; set; }
 
         /// <summary>

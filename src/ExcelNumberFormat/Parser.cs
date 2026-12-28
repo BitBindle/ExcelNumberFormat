@@ -302,9 +302,22 @@ namespace ExcelNumberFormat
                 return null;
             }
 
+            Section systemNumberCodes = null;
             if (IsSystemCode(localeIdentifier) && !hasTextPart && kind != SectionType.Date)
             {
                 // The long date or the long time of the system replaces the codes and the text of the section: "[$-F400]0 AM/PM" shows 0.75 as the long time
+                if (type == SectionType.Number || type == SectionType.Fraction || type == SectionType.Exponential)
+                {
+                    systemNumberCodes = new Section()
+                    {
+                        Type = type,
+                        Fraction = fraction,
+                        Exponential = exponential,
+                        Number = number,
+                        HalfOfDay = CreateHalfOfDay(halfOfDay, null, null)
+                    };
+                }
+
                 type = SectionType.Date;
                 halfOfDay = null;
                 generalTextDateDuration = new List<string>();
@@ -329,15 +342,24 @@ namespace ExcelNumberFormat
                 CalendarCode = calendar,
                 Calendar = GetCalendar(localeIdentifier, calendar),
                 Digits = digits,
-                HalfOfDay = halfOfDay == null ? null : new Section()
-                {
-                    Type = SectionType.Date,
-                    GeneralTextDateDurationParts = halfOfDay,
-                    Minutes = new bool[halfOfDay.Count],
-                    HidesSign = true,
-                    Lcid = localeIdentifier,
-                    Digits = digits
-                }
+                HalfOfDay = CreateHalfOfDay(halfOfDay, localeIdentifier, digits),
+                SystemNumberCodes = systemNumberCodes
+            };
+        }
+
+        private static Section CreateHalfOfDay(List<string> tokens, WindowsLanguageCodeIdentifier localeIdentifier, DigitSystem digits)
+        {
+            if (tokens == null)
+                return null;
+
+            return new Section()
+            {
+                Type = SectionType.Date,
+                GeneralTextDateDurationParts = tokens,
+                Minutes = new bool[tokens.Count],
+                HidesSign = true,
+                Lcid = localeIdentifier,
+                Digits = digits
             };
         }
 

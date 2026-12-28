@@ -9,8 +9,7 @@ using TestMethod = NUnit.Framework.TestAttribute;
 // and time settings that are specified in Control Panel."
 // https://support.microsoft.com/en-us/office/format-numbers-as-dates-or-times-418bd3fe-0577-47c8-8caa-b4d30c528309
 // The culture of the call stands for the regional settings. As for the long date of [$-F800], the pattern of the
-// culture replaces the other codes of the section. The page does not name the other codes, and Excel was not
-// available to check them.
+// culture replaces the other codes of the section. WorkbookResultTests has the results of Excel for the other codes.
 
 namespace ExcelNumberFormat.Tests
 {

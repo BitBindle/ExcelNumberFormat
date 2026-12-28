@@ -42,10 +42,10 @@ namespace ExcelNumberFormat
 
         // The digits from 33 on are from the function from_locale in the DnaCalc repository.
         // The characters for ten and more of the systems 29, 32, 35 and 38 are from the same function.
-        // Excel results exist for 34 and 39.
+        // Excel results exist for 34 and 39, and for the digits 1 to 3 of 37. The digit 3 of 37 is the compatibility character U+F96B, not U+53C3.
         private const string TraditionalChineseLegal = "零壹貳參肆伍陸柒捌玖"; // 34
         private const string KoreanChinese = "０一二三四五六七八九"; // 36
-        private const string KoreanLegal = "零壹貳參四伍六七八九"; // 37
+        private const string KoreanLegal = "零壹貳\uF96B四伍六七八九"; // 37
         private const string Korean = "영일이삼사오육칠팔구"; // 39
 
         private readonly string digits;

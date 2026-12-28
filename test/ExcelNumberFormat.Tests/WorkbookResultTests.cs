@@ -88,8 +88,7 @@ namespace ExcelNumberFormat.Tests
         [TestCase("[$-F400][h]:mm:ss", "18:00:00")]
         [TestCase("[$-F400]0 AM/PM", "18:00:00")]
         [TestCase("[$-F400]0", "18:00:00")]
-        [TestCase("[$-F400]%", "18:00:00")] // This result and the next result are not verified with Excel
-        [TestCase("[$-F400]# ?/?", "18:00:00")]
+        [TestCase("[$-F400]%", "18:00:00")] // This result is not verified with Excel
         [TestCase("aaa", "Fri")]
         [TestCase("aaaaa", "Friday")]
         [TestCase("ggge", "2023")]
@@ -99,6 +98,71 @@ namespace ExcelNumberFormat.Tests
         public void TestDate(string format, string expected)
         {
             Test(44995.75, format, expected);
+        }
+
+        // Excel also calculates the text of the codes. The numerator of 45000.75 in fifths is above the limit.
+        [TestCase("[$-F400]0/5")]
+        [TestCase("[$-F400]0/5;0")]
+        [TestCase("[$-F800]0/5")]
+        [TestCase("[>5][$-F800]0/5;0")]
+        [TestCase("[>5][$-F400]0/5")]
+        [TestCase("[>5][$-F400]0/5;0")]
+        [TestCase("[>5]0/5;0")]
+        [TestCase("[>5][$-F400]0/5;[$-F400]0")]
+        [TestCase("[$-F400]0/5;[$-F400]0/5")]
+        public void TestLargeNumeratorWithACodeOfTheSystem(string format)
+        {
+            Assert.IsTrue(new NumberFormat(format).IsValid);
+            Assert.IsFalse(new NumberFormat(format).TryFormat(45000.75, Region, false, null, out _));
+        }
+
+        [TestCase("[$-F400]# ?/?", "18:00:00")]
+        [TestCase("[>5][$-F400]0;0", "18:00:00")]
+        [TestCase("[$-F400]0;0", "18:00:00")]
+        [TestCase("[$-F400]0/0", "18:00:00")]
+        [TestCase("[$-F800]# ?/?", "Wednesday, 15 March 2023")]
+        [TestCase("[>5][$-F400]h:mm;0", "18:00:00")]
+        [TestCase("[$-F400]0.0", "18:00:00")]
+        [TestCase("[$-F400]0E+0", "18:00:00")]
+        [TestCase("[$-F400]@", "45000.75")]
+        [TestCase("[$-F400]General", "18:00:00")]
+        [TestCase("[$-F400]yyyy", "18:00:00")]
+        [TestCase("[$-F400]\"x\"", "18:00:00")]
+        [TestCase("[$-F400]#,##0", "18:00:00")]
+        [TestCase("[$-F400]0%", "18:00:00")]
+        [TestCase("[>5][$-F400]# ?/?;0", "18:00:00")]
+        public void TestCodesWithACodeOfTheSystem(string format, string expected)
+        {
+            Test(45000.75, format, expected);
+        }
+
+        [Test]
+        public void TestLargeNumeratorOfANegativeNumberWithACodeOfTheSystem()
+        {
+            Assert.IsFalse(new NumberFormat("0;[$-F400]0/5").TryFormat(-45000.75, Region, false, null, out _));
+        }
+
+        [TestCase(-5, "0;[$-F400]0", "5")]
+        [TestCase(-5, "[$-F400]0", "-5")] // This result and the next results are not verified with Excel
+        [TestCase(-5.25, "[$-F800]0.0", "-5.3")]
+        [TestCase(-0.75, "0;[$-F400]0 AM/PM", "1 pm")]
+        public void TestNegativeNumberWithACodeOfTheSystem(double value, string format, string expected)
+        {
+            Test(value, format, expected);
+        }
+
+        [Test]
+        public void TestNegativeNumberWithACodeOfTheSystemInThe1904DateSystem()
+        {
+            // The text is not verified with Excel. A negative number has a time in this date system.
+            Assert.AreEqual("-18:00:00", new NumberFormat("[$-F400]0").Format(-5.75, Region, true));
+        }
+
+        [Test]
+        public void TestDateTimeWithACodeOfTheSystem()
+        {
+            // Excel has no DateTime. The library shows it without the number codes.
+            Test(new DateTime(2023, 3, 15, 18, 0, 0), "[$-F400]0/5", "18:00:00");
         }
 
         [Test]
