@@ -173,9 +173,10 @@ namespace ExcelNumberFormat
 
             // The number does not meet the only condition. Excel shows 3 with "[>5]0" as General, but it shows no number with "[>5]0;@".
             // The rules are those of the function for_number in the DnaCalc repository.
+            // A section with only a condition also shows no number: TEXT(5,"[<0]") is #VALUE! in Excel 16 for Windows.
             if (count < 2)
             {
-                if (sections.Count > 1)
+                if (sections.Count > 1 || section0.IsImplicitGeneral)
                     return null;
 
                 return section0.Condition.HidesSignOfNextSection() ? GeneralSectionWithoutSign : GeneralSection;

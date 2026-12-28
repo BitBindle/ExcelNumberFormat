@@ -144,6 +144,15 @@ namespace ExcelNumberFormat.Tests
             Test(-5, format, expected);
         }
 
+        [TestCase("[<0]")]
+        [TestCase("[>5]")] // This result and the next result are not verified with Excel
+        [TestCase("[Red][<0]")]
+        public void TestNumberThatDoesNotMeetTheOnlyCondition(string format)
+        {
+            // The first result is from a later workbook of the same Excel version
+            Assert.IsFalse(new NumberFormat(format).TryFormat(5, Region, false, null, out _));
+        }
+
         [TestCase("# 1/2", " 1/2")]
         [TestCase("# 1/#", " 1/2")]
         [TestCase("# 0/2", "1/2")]
