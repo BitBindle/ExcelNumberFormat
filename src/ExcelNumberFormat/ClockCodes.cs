@@ -7,7 +7,7 @@ namespace ExcelNumberFormat
     /// Finds the hours, minutes and seconds in the codes of a date or an elapsed time.
     /// Most rules are from recorded results of Excel 16 for Windows. Two rules are only from the DnaCalc repository:
     /// the first m or mm after [h] is a minute, also after a day, and a minute can be before [h].
-    /// The rule for the fraction of a second in FindMinutesOfDate has no source.
+    /// Two more rules in FindMinutesOfDate have no result of Excel.
     /// </summary>
     internal static class ClockCodes
     {
@@ -21,11 +21,11 @@ namespace ExcelNumberFormat
         /// Returns false for a combination of codes that Excel does not accept in an elapsed time:
         /// a second code in brackets, a code of the same or a larger unit before the brackets, or AM/PM after the brackets.
         /// </summary>
-        public static bool TryFindMinutes(List<string> tokens, out bool[] minutes)
+        public static bool TryFindMinutes(List<string> tokens, MonthAndMinuteLetters letters, out bool[] minutes)
         {
             minutes = new bool[tokens.Count];
             var elapsedIndex = tokens.FindIndex(Token.IsDurationPart);
-            FindMinutesOfDate(tokens, elapsedIndex < 0 ? tokens.Count : elapsedIndex, minutes);
+            FindMinutesOfDate(tokens, elapsedIndex < 0 ? tokens.Count : elapsedIndex, letters, minutes);
             if (elapsedIndex < 0)
                 return true;
 
@@ -50,7 +50,7 @@ namespace ExcelNumberFormat
                 {
                     isMinuteNext = true;
                 }
-                else if (isMinuteNext && (i == elapsedIndex ? letter == Minute : IsShortMonthOrMinute(token)))
+                else if (IsAlwaysMinute(token, letters) || (isMinuteNext && (i == elapsedIndex ? letter == Minute : CanBeMinute(token, letters))))
                 {
                     minutes[i] = true;
                     isMinuteNext = false;
@@ -64,10 +64,12 @@ namespace ExcelNumberFormat
         /// An hour makes the next m or mm a minute. A second or a fraction of a second makes the m or mm directly before it a minute,
         /// else the next one. Date codes and AM/PM between them have no effect: "h d m" shows the minute.
         /// mmm and longer codes are always the month.
-        /// One rule has no result of Excel: a fraction directly after a second belongs to this second, so "hh:mm:ss.000 dd/mm/yyyy" shows the month.
+        /// Two rules have no result of Excel. The first one: a fraction directly after a second belongs to this second, so "hh:mm:ss.000 dd/mm/yyyy" shows the month.
         /// The DnaCalc repository has another rule there: its fraction makes the next m or mm a minute.
+        /// The second one: a letter that is always the minute is the minute of the hour before it.
+        /// So "hh:mm dd.MM.yyyy" with <see cref="MonthAndMinuteLetters.LowerCaseIsMinute"/> shows the month. The DnaCalc repository shows the minute there.
         /// </summary>
-        private static void FindMinutesOfDate(List<string> tokens, int count, bool[] minutes)
+        private static void FindMinutesOfDate(List<string> tokens, int count, MonthAndMinuteLetters letters, bool[] minutes)
         {
             var isMinuteNext = false;
             var previous = -1;
@@ -84,12 +86,12 @@ namespace ExcelNumberFormat
                 }
                 else if (letter == Second)
                 {
-                    if (previous >= 0 && IsShortMonthOrMinute(tokens[previous]))
+                    if (previous >= 0 && CanBeMinute(tokens[previous], letters))
                         minutes[previous] = true;
                     else if (!Token.IsSubSecond(token) || GetLetter(tokens[i - 1]) != Second)
                         isMinuteNext = true;
                 }
-                else if (isMinuteNext && IsShortMonthOrMinute(token))
+                else if (IsAlwaysMinute(token, letters) || (isMinuteNext && CanBeMinute(token, letters)))
                 {
                     minutes[i] = true;
                     isMinuteNext = false;
@@ -99,9 +101,14 @@ namespace ExcelNumberFormat
             }
         }
 
-        private static bool IsShortMonthOrMinute(string token)
+        private static bool CanBeMinute(string token, MonthAndMinuteLetters letters)
         {
-            return token.Length <= 2 && GetLetter(token) == Minute;
+            return token.Length <= 2 && GetLetter(token) == Minute && (letters != MonthAndMinuteLetters.Separate || token[0] == Minute);
+        }
+
+        private static bool IsAlwaysMinute(string token, MonthAndMinuteLetters letters)
+        {
+            return letters != MonthAndMinuteLetters.Same && token.Length <= 2 && token[0] == Minute;
         }
 
         /// <summary>

@@ -7,7 +7,7 @@ namespace ExcelNumberFormat
 {
     internal static class Parser
     {
-        public static List<Section> ParseSections(string formatString, out bool syntaxError)
+        public static List<Section> ParseSections(string formatString, MonthAndMinuteLetters letters, out bool syntaxError)
         {
             var tokenizer = new Tokenizer(formatString);
             var sections = new List<Section>();
@@ -15,7 +15,7 @@ namespace ExcelNumberFormat
             syntaxError = false;
             while (true)
             {
-                var section = ParseSection(tokenizer, out var kind, out var sectionSyntaxError, out var endedWithSeparator);
+                var section = ParseSection(tokenizer, letters, out var kind, out var sectionSyntaxError, out var endedWithSeparator);
 
                 if (sectionSyntaxError)
                     syntaxError = true;
@@ -126,7 +126,7 @@ namespace ExcelNumberFormat
             return tokens;
         }
 
-        private static Section ParseSection(Tokenizer reader, out SectionType? kind, out bool syntaxError, out bool endedWithSeparator)
+        private static Section ParseSection(Tokenizer reader, MonthAndMinuteLetters letters, out SectionType? kind, out bool syntaxError, out bool endedWithSeparator)
         {
             kind = null;
             endedWithSeparator = false;
@@ -290,7 +290,7 @@ namespace ExcelNumberFormat
 
                 ParseMilliseconds(tokens, out generalTextDateDuration);
 
-                if (!ClockCodes.TryFindMinutes(generalTextDateDuration, out minutes))
+                if (!ClockCodes.TryFindMinutes(generalTextDateDuration, letters, out minutes))
                 {
                     syntaxError = true;
                     return null;
@@ -552,9 +552,9 @@ namespace ExcelNumberFormat
                 return reader.Substring(offset, length);
             }
 
-            // Excel shows each other character as text: "0x" shows 5 as "5x". It does not accept an E without a sign.
+            // Excel shows each other character as text: "0x" shows 5 as "5x". It does not accept an E without a sign, and an n.
             // It does not accept a quotation mark, a bracket, a backslash, an asterisk or an underscore without its end.
-            syntaxError = reader.HasMore && "EB\"[\\*_".IndexOf((char)reader.Peek()) >= 0;
+            syntaxError = reader.HasMore && "EBNn\"[\\*_".IndexOf((char)reader.Peek()) >= 0;
             if (syntaxError || !reader.HasMore)
                 return null;
 

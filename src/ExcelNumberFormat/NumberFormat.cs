@@ -14,8 +14,18 @@ namespace ExcelNumberFormat
         /// </summary>
         /// <param name="formatString">The number format string.</param>
         public NumberFormat(string formatString)
+            : this(formatString, MonthAndMinuteLetters.Same)
         {
-            var sections = Parser.ParseSections(formatString, out bool syntaxError);
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="NumberFormat"/> class with a rule for the letters of the month and the minute.
+        /// </summary>
+        /// <param name="formatString">The number format string.</param>
+        /// <param name="letters">The letters of the month and the minute in the format.</param>
+        public NumberFormat(string formatString, MonthAndMinuteLetters letters)
+        {
+            var sections = Parser.ParseSections(formatString, letters, out bool syntaxError);
 
             IsValid = !syntaxError;
             FormatString = formatString;
@@ -131,35 +141,63 @@ namespace ExcelNumberFormat
         /// <returns>The formatted string.</returns>
         public string Format(object value, CultureInfo culture, bool isDate1904, LocaleCultureResolver localeCultureResolver)
         {
+            TryFormat(value, culture, isDate1904, localeCultureResolver, out var result);
+            return result;
+        }
+
+        /// <summary>
+        /// Formats a value and tells if the format shows it. For a value that the format cannot show, a cell in Excel shows number signs, and the function TEXT gives #VALUE!.
+        /// Examples are a negative number in a date format, and a number that meets no condition of the format.
+        /// Excel has no DateTime: this library shows a DateTime only with a date format, and a TimeSpan only with a format for an elapsed time.
+        /// For another format, the caller can use the serial number of the date or the number of days. General shows a TimeSpan as text.
+        /// </summary>
+        /// <param name="value">The value to format.</param>
+        /// <param name="culture">The culture to use for formatting.</param>
+        /// <param name="isDate1904">See <see cref="Format(object, CultureInfo, bool, LocaleCultureResolver)"/>.</param>
+        /// <param name="localeCultureResolver">See <see cref="Format(object, CultureInfo, bool, LocaleCultureResolver)"/>.</param>
+        /// <param name="result">The string that <see cref="Format(object, CultureInfo, bool, LocaleCultureResolver)"/> returns, also if the return value is false.</param>
+        /// <returns>
+        /// False if the format is not valid or cannot show the value, and for a number that is not finite. An empty format is valid and shows each value as text.
+        /// </returns>
+        public bool TryFormat(object value, CultureInfo culture, bool isDate1904, LocaleCultureResolver localeCultureResolver, out string result)
+        {
             var normalized = CompatibleConvert.Normalize(value);
             var section = Evaluator.GetSection(Sections, normalized);
             if (section == null)
-                return CompatibleConvert.ToString(value, culture);
+            {
+                result = CompatibleConvert.ToString(value, culture);
+                return IsValid && !IsNotFinite(normalized) && (Sections.Count == 0 || normalized == null || normalized is string || normalized is bool);
+            }
 
             try
             {
-                return Formatter.Format(normalized, section, culture, isDate1904, localeCultureResolver ?? defaultLocaleCultureResolver);
+                result = Formatter.Format(normalized, section, culture, isDate1904, localeCultureResolver ?? defaultLocaleCultureResolver);
+                return !IsNotFinite(normalized);
             }
             catch (InvalidCastException)
             {
                 // TimeSpan cast exception
-                return CompatibleConvert.ToString(value, culture);
             }
             catch (FormatException)
             {
                 // Convert.ToDouble/ToDateTime exceptions
-                return CompatibleConvert.ToString(value, culture);
             }
             catch (OverflowException)
             {
                 // Values out of range for the format, such as an infinite duration
-                return CompatibleConvert.ToString(value, culture);
             }
             catch (ArgumentException)
             {
                 // Includes ArgumentOutOfRangeException from DateTime and TimeSpan
-                return CompatibleConvert.ToString(value, culture);
             }
+
+            result = CompatibleConvert.ToString(value, culture);
+            return false;
+        }
+
+        private static bool IsNotFinite(object value)
+        {
+            return value is double number && (double.IsNaN(number) || double.IsInfinity(number));
         }
     }
 }

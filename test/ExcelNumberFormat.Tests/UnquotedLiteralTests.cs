@@ -81,5 +81,20 @@ namespace ExcelNumberFormat.Tests
             Test(500, "[<=100]0<;0>", "500>");
             Test(150, "[>=100]0=;0~", "150=");
         }
+
+        // Excel 16.0.20625 for Windows gives #VALUE! for TEXT with the first two formats (DnaCalc, invariant in src/format/region_codes.rs)
+        [TestCase("0 n", false)]
+        [TestCase("Standard", false)]
+        [TestCase("0 N", false)]
+        [TestCase("0;0 n", false)]
+        [TestCase("0 \\n", true)]
+        [TestCase("0 \"n\"", true)]
+        [TestCase("0_n", true)]
+        [TestCase("[Green]0", true)]
+        [TestCase("GENERAL", true)]
+        public void TestLetterN(string format, bool expected)
+        {
+            Assert.AreEqual(expected, new NumberFormat(format).IsValid);
+        }
     }
 }
