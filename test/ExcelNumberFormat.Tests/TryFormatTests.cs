@@ -115,7 +115,8 @@ namespace ExcelNumberFormat.Tests
         // Excel 16.0.20625 for Windows with a Turkish region gives this result for yyyy/mm/dd (DnaCalc, tests/f2_text.rs). The d is the minute, and mm is a text.
         [TestCase(46000.75, "yyyy/\"mm\"/mm", "2025/mm/00")]
         // The Finnish "p.k.vvvv t:mm" and the Hungarian "éééé.hh.nn óó:pp" have letters from the documentation of Microsoft for TEXT, as DnaCalc has them.
-        // No result of Excel is recorded for them. DnaCalc writes the Finnish time separator: 18.00.
+        // No result of Excel is recorded for them. DnaCalc writes the Finnish time separator: 18.00. A cell in Excel with the Finnish region
+        // shows 18:00 (WorkbookResultTests).
         [TestCase(46000.75, "d.M.yyyy h:mm", "9.12.2025 18:00")]
         [TestCase(46000.75, "yyyy.MM.dd hh:mm", "2025.12.09 18:00")]
         // These cases follow from the rule for separate letters (DnaCalc, src/format/region_codes.rs)

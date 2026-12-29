@@ -4,6 +4,7 @@ using NUnit.Framework;
 
 // Results of the function TEXT in Excel 16 for Windows, 64-bit, build 30625. The workbook of the check was calculated on 2026-12-28.
 // The region is English. Its separators are "." for decimals, "\u2019" for thousands and "/" for dates. It writes am and pm in lower case.
+// A test with a different source or region says this.
 
 namespace ExcelNumberFormat.Tests
 {
@@ -251,8 +252,10 @@ namespace ExcelNumberFormat.Tests
             Test(value, format, expected);
         }
 
-        // A cell in Excel for Windows with the Finnish region shows the first result. A person read it on the screen on 2026-12-29.
+        // The region is Finnish, and the build of Excel is the same. A person read the first result on the screen, in the cell D13 of a
+        // workbook. The second result is from the function TEXT. It is the long time of the system, so the region has a point in a time.
         [TestCase("m/d/yyyy\\ h:mm", "12.9.2025 18:00")]
+        [TestCase("[$-F400]h:mm:ss AM/PM", "18.00.00")]
         [TestCase("d.m.yyyy h:mm", "9.12.2025 18:00")] // This result and the next result are not verified with Excel
         [TestCase("[h]:mm:ss", "1104018:00:00")]
         public void TestColonOfRegionWithOtherTimeSeparator(string format, string expected)
