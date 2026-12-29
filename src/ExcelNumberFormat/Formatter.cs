@@ -879,6 +879,7 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Appends a token of a date or an elapsed time that is not a code. Commas next to each other show one comma.
+        /// Excel shows the date separator of the region for a slash. A colon does not change to the time separator of the region.
         /// </summary>
         private static void AppendDateLiteral(List<string> tokens, ref int index, CultureInfo culture, StringBuilder result)
         {

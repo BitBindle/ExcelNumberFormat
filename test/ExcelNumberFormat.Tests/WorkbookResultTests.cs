@@ -251,6 +251,17 @@ namespace ExcelNumberFormat.Tests
             Test(value, format, expected);
         }
 
+        // A cell in Excel for Windows with the Finnish region shows the first result. A person read it on the screen on 2026-12-29.
+        [TestCase("m/d/yyyy\\ h:mm", "12.9.2025 18:00")]
+        [TestCase("d.m.yyyy h:mm", "9.12.2025 18:00")] // This result and the next result are not verified with Excel
+        [TestCase("[h]:mm:ss", "1104018:00:00")]
+        public void TestColonOfRegionWithOtherTimeSeparator(string format, string expected)
+        {
+            var finnish = CultureInfo.GetCultureInfo("fi-FI");
+            Assert.AreEqual(".", finnish.DateTimeFormat.TimeSeparator);
+            Assert.AreEqual(expected, new NumberFormat(format).Format(46000.75, finnish));
+        }
+
         [TestCase("[h]", "2400000000000000000000")]
         [TestCase("[s]", "8640000000000000000000000")]
         public void TestLongElapsedTime(string format, string expected)
